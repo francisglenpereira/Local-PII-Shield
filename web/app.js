@@ -70,9 +70,27 @@ function renderHighlight() {
   }
 }
 
+// Phone companion mode = this page was opened through Tailscale Serve rather than on the laptop itself.
+const COMPANION = !['127.0.0.1', 'localhost'].includes(location.hostname);
+if (COMPANION) $('companion').hidden = false;
+const UNREACHABLE = COMPANION
+  ? 'Cannot reach the laptop. Check that the laptop is awake, Local PII Shield is running there, and Tailscale is connected on both devices.'
+  : 'Cannot reach the local server. Is Local PII Shield (pii.server) still running?';
+const REQUEST_TIMEOUT_MS = 90000;
+
 async function post(path, payload) {
-  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-  const data = await response.json(); if (!response.ok) throw Error(data.error || 'Request failed'); return data;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctrl.signal });
+  } catch (e) {
+    throw Error(e.name === 'AbortError' ? 'The laptop did not answer within 90 seconds. Try shorter text or Rules only.' : UNREACHABLE);
+  } finally { clearTimeout(timer); }
+  let data;
+  try { data = await response.json(); }
+  catch (e) { throw Error('The server did not answer correctly (HTTP ' + response.status + '). ' + UNREACHABLE); }
+  if (!response.ok) throw Error(data.error || 'Request failed'); return data;
 }
 
 $('analyze').addEventListener('click', async () => {
@@ -100,7 +118,10 @@ async function refreshModelState(attempt = 0) {
     $('model-state').textContent = 'Local model (' + s.model_id + '): ' + (MODEL_TEXT[s.state] || s.state);
     $('model-state').dataset.state = String(s.state); // presentation only: status dot colour
     if ((s.state === 'loading' || s.state === 'not_loaded') && attempt < 60) setTimeout(() => refreshModelState(attempt + 1), 3000);
-  } catch (e) { $('model-state').textContent = 'Local model status unavailable.'; $('model-state').dataset.state = 'unavailable'; }
+  } catch (e) {
+    $('model-state').textContent = COMPANION ? 'Laptop not reachable.' : 'Local model status unavailable.';
+    $('model-state').dataset.state = 'unavailable';
+  }
 }
 refreshModelState();
 $('prompt').addEventListener('select', () => { selectedRange = [$('prompt').selectionStart, $('prompt').selectionEnd]; });

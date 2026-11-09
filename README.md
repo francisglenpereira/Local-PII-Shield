@@ -21,6 +21,8 @@ The app also works **without** the model download (rules-only, with a visible wa
 .\.venv\Scripts\python.exe -m pii.server --rules-only
 ```
 
+Optional phone companion mode (phone browser → laptop over a private Tailscale network; inference stays on the laptop): see [docs/PHONE_COMPANION.md](docs/PHONE_COMPANION.md).
+
 ## 3. Tests
 
 ```powershell

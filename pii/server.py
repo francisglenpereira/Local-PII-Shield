@@ -3,14 +3,21 @@
 Defences (M5): loopback bind; Host allow-list (DNS rebinding); POST requires JSON
 content type, same-origin Origin / Sec-Fetch-Site (cross-site requests); bounded,
 strictly typed request bodies; socket timeout; generic errors that never echo input.
+
+Optional phone companion mode (--trusted-host NAME.ts.net): the server still binds only to
+127.0.0.1; Tailscale Serve terminates HTTPS on the tailnet and proxies to loopback. Exactly one
+explicitly configured *.ts.net name is added to the Host allow-list and as an https Origin.
+Forwarded headers (X-Forwarded-*) are never consulted. Default behaviour is loopback-only.
 """
 from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import argparse
 import json
 import math
+import os
+import re
 from pathlib import Path
 import threading
-import sys
 from .core import Entity, LABELS, MAX_CHARS, rules_detect, sanitize
 from .gliner_adapter import GlinerAdapter, ModelUnavailable, MODEL_DIR
 from .hybrid import hybrid_merge
@@ -32,6 +39,20 @@ STATIC = {
 }
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; "
        "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+_LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+_TS_HOST = re.compile(rf'(?={_LABEL}(?:\.{_LABEL})*\Z).{{1,253}}\Z')
+_TS_SUFFIX = re.compile(rf'{_LABEL}\.{_LABEL}\.ts\.net\Z')  # <machine>.<tailnet>.ts.net
+
+
+def parse_trusted_host(value: str | None) -> str | None:
+    """Validate the single optional Tailscale MagicDNS name. Bare hostname only: no scheme,
+    port, path, wildcard or IP. Raises ValueError on anything else; None/'' means disabled."""
+    if value is None or value.strip() == '':
+        return None
+    name = value.strip().lower()
+    if not (_TS_HOST.match(name) and _TS_SUFFIX.match(name)):
+        raise ValueError('trusted host must be a Tailscale name like my-laptop.tailnet-name.ts.net')
+    return name
 
 
 class RequestError(Exception):
@@ -80,9 +101,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _allowed_hosts(self) -> set[str]:
+    def _loopback_hosts(self) -> set[str]:
         port = self.server.server_address[1]
         return {f'127.0.0.1:{port}', f'localhost:{port}'}
+
+    def _trusted_host(self) -> str | None:
+        return getattr(self.server, 'trusted_host', None)
+
+    def _allowed_hosts(self) -> set[str]:
+        hosts = self._loopback_hosts()
+        trusted = self._trusted_host()
+        if trusted:
+            hosts |= {trusted, trusted + ':443'}
+        return hosts
+
+    def _allowed_origins(self) -> set[str]:
+        origins = {'http://' + h for h in self._loopback_hosts()}
+        trusted = self._trusted_host()
+        if trusted:
+            origins.add('https://' + trusted)  # HTTPS only: Tailscale Serve terminates TLS
+        return origins
 
     def _check_host(self):
         if (self.headers.get('Host') or '').strip().lower() not in self._allowed_hosts():
@@ -90,7 +128,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _check_post_origin(self):
         origin = self.headers.get('Origin')
-        if origin is not None and origin.lower() not in {'http://' + h for h in self._allowed_hosts()}:
+        if origin is not None and origin.lower() not in self._allowed_origins():
             raise RequestError(403, 'forbidden')
         if (self.headers.get('Sec-Fetch-Site') or 'same-origin').lower() not in ('same-origin', 'none'):
             raise RequestError(403, 'forbidden')
@@ -228,15 +266,28 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    ap = argparse.ArgumentParser(description='Local PII Shield server (binds to 127.0.0.1 only).')
+    ap.add_argument('--rules-only', action='store_true', help='do not load the local model')
+    ap.add_argument('--trusted-host', default=os.environ.get('PII_TRUSTED_HOST'),
+                    help='optional phone companion mode: this laptop\'s Tailscale name (NAME.TAILNET.ts.net); '
+                         'also read from PII_TRUSTED_HOST')
+    args = ap.parse_args()
+    try:
+        trusted = parse_trusted_host(args.trusted_host)
+    except ValueError as e:
+        ap.error(str(e))
     server = ThreadingHTTPServer(('127.0.0.1', 8765), Handler)
+    server.trusted_host = trusted
     server.adapter = GlinerAdapter()
-    if '--rules-only' in sys.argv:
+    if args.rules_only:
         server.adapter = _NO_MODEL
     elif server.adapter.state == 'not_loaded':
         # Background load: the rules + review UI is usable immediately (plan §6.3 #10).
         threading.Thread(target=server.adapter.load, daemon=True).start()
     print('Local PII proof of concept: http://127.0.0.1:8765')
     print(f'Local model: {server.adapter.state}. Do not enter real personal data.')
+    if trusted:
+        print(f'Phone companion mode: also accepting https://{trusted} (via Tailscale Serve to this loopback port).')
     try:
         server.serve_forever()
     except KeyboardInterrupt:

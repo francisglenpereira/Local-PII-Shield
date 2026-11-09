@@ -125,6 +125,14 @@ h1 {
   margin: 18px 0 18px;
 }
 .dek { margin: 0; font-size: 17px; line-height: 1.6; color: var(--ink-2); max-width: 62ch; }
+[hidden] { display: none !important; }
+.companion {
+  margin: 18px 0 0; padding: 12px 14px; max-width: 62ch;
+  font-size: 14px; line-height: 1.55; color: var(--ink-2);
+  border: 1px solid var(--rule-strong); border-left: 3px solid var(--ok); border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--ok) 7%, var(--surface));
+}
+.companion strong { color: var(--ink); }
 
 .workspace {
   display: grid; gap: 20px;

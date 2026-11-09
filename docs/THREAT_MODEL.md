@@ -17,5 +17,6 @@
 | T11 | Model supply chain | Exact revision, safetensors only (no pickle), SHA-256 verified before load, license audit (`docs/LICENSE_AUDIT.md`) | Trust in PyPI wheels; C1/D21 Intel runtimes in Windows torch |
 | T12 | Test contamination | Family-disjoint split, frozen SHA-256 manifest, runner refuses mismatched files, evaluation plan fixed before test | Templates authored by one party (D11) |
 | T13 | Unsafe publication of generated numbers | Record files git-ignored; only counts/hashes committed | Re-generation from the public generator reproduces the same format-valid numbers |
+| T14 | Optional phone companion mode widens access beyond the laptop | Off by default; server still binds to `127.0.0.1`; exactly one validated `*.ts.net` name (`--trusted-host`) added to Host allow-list and as an `https://` same-origin Origin; forwarded headers ignored; no CORS; Tailscale **Serve** (tailnet-only HTTPS), never Funnel (`tests/test_companion.py`, `docs/PHONE_COMPANION.md`) | Any device signed in to the tailnet can use the app; prompt text leaves the laptop's memory boundary (encrypted in transit by Tailscale); phone browser/OS and Tailscale itself are trusted |
 
 **Explicitly out of scope:** protecting data after the user pastes it into an external AI service; rehydration of placeholders; identity verification of ID numbers.

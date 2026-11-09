@@ -26,6 +26,7 @@
     <div class="eyebrow">Research prototype <span aria-hidden="true">•</span> Local-only</div>
     <h1>Local PII Shield</h1>
     <p class="dek">Review sensitive spans before sharing text with an AI assistant. Runs offline on this computer: rules plus a local model (rules-only if the model is unavailable). Not a privacy guarantee.</p>
+    <p id="companion" class="companion" hidden><strong>Phone companion mode.</strong> Your text travels from this device to your own laptop over your private, encrypted Tailscale connection. Detection runs on the laptop with the local model; nothing is sent to an AI service.</p>
   </header>
 
   <div class="workspace">
@@ -91,6 +92,7 @@
         <ul>
           <li>Research prototype; <strong>not a privacy guarantee</strong>. Automatic detection misses some personal data (especially Devanagari names and full addresses) — always review the highlighted spans and the sanitized output.</li>
           <li>Runs on this computer only (127.0.0.1). Your text is processed in memory, never stored or logged, and never sent to any AI service by this tool.</li>
+          <li>Optional phone companion mode: if you opened this page on your phone through Tailscale, your text is sent over the encrypted Tailscale connection to your laptop and processed there in the same way. Model inference always stays on the laptop.</li>
           <li>The local model runs offline on CPU; if it is unavailable the tool switches to rules-only mode and says so.</li>
           <li>Copied text may be kept by your operating system&#39;s clipboard history; Clear cannot remove it.</li>
           <li>Use fictional data for demos.</li>
