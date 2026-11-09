@@ -200,3 +200,14 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Files:** `research/baselines/presidio_baseline.py`, `research/score_b1.py`, `requirements-presidio.lock.txt`, `paper/tables/exp-v1b_{test,challenge}.md`, docs (LICENSE_AUDIT §4b, DECISIONS D23, manuscript Table 1).
 - **Env:** isolated `.venv-presidio` (Python 3.12.4; presidio-analyzer 2.2.366; spaCy 3.8.18; en_core_web_sm 3.8.0 MIT; numpy 2.4.6) — required because Presidio pins `numpy<2.5.0`. 54 installed distributions report OSI licenses. Default supported English entities in this version: PERSON, EMAIL_ADDRESS, PHONE_NUMBER, LOCATION (India ID recognizers not enabled by default; not tuned).
 - **Results (test, 2,040):** B1 P 41.1, R 27.9, F1 33.2, entity leakage 62.9%, false redaction 51.1%, p50 9.6 ms; by slice recall/leakage S1 44.3/47.8, S2 15.1/76.9, S3 36.7/48.5, S4 15.4/78.3 (no Hindi model → coverage limitation). Paired: B4−B1 F1 +23.4 to +47.9 pts, leakage −41.2 to −15.7 pts; B2−B1 leakage −26.6 to +9.9 (inconclusive). Challenge: B1 F1 26.0, leakage 69.2%.
+
+---
+
+## 2026-11-09 — Handoff (latest) — branch `feat/w05-hybrid`, HEAD after W07 commit; not merged; nothing pushed
+- **Completed since previous handoff:** W07 Presidio B1 (post-hoc exp-v1b). Full suite: `Ran 107 tests OK (skipped=1)`, Node 8/8.
+- **Remaining (next action first):**
+  1. W08: keyboard-only walkthrough and mobile-width check of the UI (optional Galaxy A35); record evidence.
+  2. W15: owner chooses project LICENSE (plan default MIT — needs owner confirmation, OPEN) and THIRD_PARTY_NOTICES; clean-room rerun from a fresh clone of the merged branch.
+  3. W14: owner reads >=13 more papers (rows 3-15), full reads of REDACT/PII-Bench, advisor framing.
+  4. Optional per plan cut order: dev-tuned threshold experiment (A2) under a new experiment ID; ADDRESS fragment merging as a new method version.
+- **Blocked on humans:** D10/D11 (solo amendments), D12 (Hindi verification), D13–D15 (deadline/venue/ethics), D21 (Intel runtimes in Windows torch), project LICENSE choice.
