@@ -151,3 +151,14 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Fix found by tests:** early 403 replies closed the socket before reading a small POST body → intermittent `WinError 10053` on the client; server now drains bodies ≤ 60 KB before an early error reply (3/3 repeated runs green).
 - **Tests:** before → `tests.test_server` `Ran 30 FAILED (failures=7, errors=6)`; after → full suite `Ran 94 tests OK (skipped=1)`; Node `pass 8 fail 0`.
 - **Browser check (real model, fictional text):** background load to `ready` in 16.7 s; Auto mode → `Engine used: hybrid`; PERSON/POSTAL_CODE shown with source `hybrid` (rules + model agree), EMAIL `rules`; the Devanagari name `रवि कुमार` was **not** detected (consistent with W04). Server stopped.
+
+---
+
+## 2026-11-09 — Milestone C (W10/W11): synthetic dataset v1, family-disjoint split, challenge set
+- **Status:** **Implemented + Executed**; test and challenge files **frozen** by SHA-256 in `data/manifests/dataset_v1.json` (committed). Record files are git-ignored (`data/private_generated/`) because generated phone numbers are format-valid.
+- **Files:** `research/dataset_templates.py`, `research/generate_dataset.py`, `tests/test_dataset.py` (commit 4c93bbe); manifest (this commit).
+- **Design:** seed 2026; 25 template families (20 with PII, 5 PII-free) × 4 slices × 30 renders = 3,000; family-level split 8 dev / 17 test families (dev 960 = 240/slice, 32%; test 2,040 = 510/slice, 68% — deviates from 225/525 because whole families are kept together, plan §11.1). Challenge: 5 separate families × 4 × 15 = 300, different structures, never used for tuning. Perturbations: Devanagari digits (S2/S4 40%, S3 10%), phone formats, Hinglish spelling variants (30% of S3), lowercase names, emoji prefix, six-digit amount distractors.
+- **Gold entities (test):** PERSON 1,320 · EMAIL 480 · ID_LIKE 480 · PHONE 480 · ADDRESS 360 · POSTAL_CODE 120 (all ≥100). PII-free prompts: exactly 20% per slice. Prompt length (code points): median 75, p95 97, max 118 (below the 1,000 design cap; chunking is not exercised by this dataset).
+- **Commands:** `.venv\Scripts\python.exe -B -m unittest tests.test_dataset` → `Ran 7 tests OK` (determinism, sizes, 20% negatives, family disjointness, ≥100/class, validator catches bad offsets/edges/labels/S1-Devanagari/Kannada/unsynthetic/duplicates/family-crossing). `python research\generate_dataset.py` → 0 validation errors.
+- **Validator finding fixed:** slice script rule had counted Devanagari *digits* as Devanagari script; corrected to letters only (digit script is an independent perturbation per ROMANIZATION_POLICY §3).
+- **Honest limits:** templates and challenge were written by the agent (not by a second person, D11 pending advisor); Devanagari text not human-verified (D12); only 25 + 5 families → family-clustered CIs will be wide; templated text is easier than real prompts.

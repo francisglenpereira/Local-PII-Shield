@@ -1,0 +1,167 @@
+{
+  "dataset": "dataset_v1",
+  "seed": 2026,
+  "generator_version": "1.0",
+  "guide_version": "1.0",
+  "generator_sha256": {
+    "generate_dataset.py": "24b6b46154e83452dd3a7f4e97f32f49610b5b943bbc2ce7e68a0c13c29b926a",
+    "dataset_templates.py": "b5cf5e46d9a3f529ea2de85658bf4f9b4a0054df82b77f1afd2151840d578c15"
+  },
+  "source_commit_at_generation": "4c93bbe59d55848f127e5a56994291be2d0fa718",
+  "files": {
+    "dev": {
+      "path": "data/private_generated/dataset_v1/dev.jsonl",
+      "sha256": "0f56e12c3f03661ef899e01f44fa20fa66c58000b4b0fc85a86abdf95010162c",
+      "records": 960
+    },
+    "test": {
+      "path": "data/private_generated/dataset_v1/test.jsonl",
+      "sha256": "7a28e8fa8d08066e205b4821c3910159ea8f3d82413ace25cbb99a15a4f1926c",
+      "records": 2040
+    },
+    "challenge": {
+      "path": "data/private_generated/dataset_v1/challenge.jsonl",
+      "sha256": "a9f73976bc9ea4301f12287096e61ff7c6cc0b4e7a2add5b4eaeaf837bdc45d5",
+      "records": 300
+    }
+  },
+  "split_families": {
+    "dev": [
+      "f01",
+      "f02",
+      "f03",
+      "f05",
+      "f06",
+      "f14",
+      "n02",
+      "n04"
+    ],
+    "test": [
+      "f04",
+      "f07",
+      "f08",
+      "f09",
+      "f10",
+      "f11",
+      "f12",
+      "f13",
+      "f15",
+      "f16",
+      "f17",
+      "f18",
+      "f19",
+      "f20",
+      "n01",
+      "n03",
+      "n05"
+    ],
+    "challenge": [
+      "c01",
+      "c02",
+      "c03",
+      "c04",
+      "c05"
+    ]
+  },
+  "counts": {
+    "dev": {
+      "S1": {
+        "records": 240,
+        "no_pii": 60,
+        "families": 8
+      },
+      "S2": {
+        "records": 240,
+        "no_pii": 60,
+        "families": 8
+      },
+      "S3": {
+        "records": 240,
+        "no_pii": 60,
+        "families": 8
+      },
+      "S4": {
+        "records": 240,
+        "no_pii": 60,
+        "families": 8
+      }
+    },
+    "test": {
+      "S1": {
+        "records": 510,
+        "no_pii": 90,
+        "families": 17
+      },
+      "S2": {
+        "records": 510,
+        "no_pii": 90,
+        "families": 17
+      },
+      "S3": {
+        "records": 510,
+        "no_pii": 90,
+        "families": 17
+      },
+      "S4": {
+        "records": 510,
+        "no_pii": 90,
+        "families": 17
+      }
+    },
+    "challenge": {
+      "S1": {
+        "records": 75,
+        "no_pii": 15,
+        "families": 5
+      },
+      "S2": {
+        "records": 75,
+        "no_pii": 15,
+        "families": 5
+      },
+      "S3": {
+        "records": 75,
+        "no_pii": 15,
+        "families": 5
+      },
+      "S4": {
+        "records": 75,
+        "no_pii": 15,
+        "families": 5
+      }
+    }
+  },
+  "gold_entities": {
+    "dev": {
+      "ADDRESS": 240,
+      "EMAIL": 240,
+      "ID_LIKE": 120,
+      "PERSON": 480,
+      "PHONE": 240,
+      "POSTAL_CODE": 240
+    },
+    "test": {
+      "ADDRESS": 360,
+      "EMAIL": 480,
+      "ID_LIKE": 480,
+      "PERSON": 1320,
+      "PHONE": 480,
+      "POSTAL_CODE": 120
+    },
+    "challenge": {
+      "ADDRESS": 120,
+      "EMAIL": 60,
+      "ID_LIKE": 120,
+      "PERSON": 240,
+      "PHONE": 60,
+      "POSTAL_CODE": 60
+    }
+  },
+  "length_codepoints": {
+    "median": 75.0,
+    "p95": 97.0,
+    "max": 118
+  },
+  "human_review": "none: all records generator_validated (D12); challenge authored by the agent with separate templates before any tuning (D11 deviation, advisor approval pending)",
+  "validation_errors": 0
+}
