@@ -76,3 +76,21 @@ test('canCopy only when output was produced for the current selection', () => {
   assert.equal(S.canCopy({ outputKey: null }, 'abcd', ents), false);
   assert.equal(S.canCopy({ outputKey: key }, 'abcd', [{ ...ents[0], accepted: false }]), false);
 });
+
+test('snapSelection never splits a grapheme (emoji, Devanagari conjunct with virama)', () => {
+  const s = 'x 😀 लक्ष्मी y';
+  const e = s.indexOf('😀');
+  assert.deepEqual(S.snapSelection(s, e + 1, e + 1), [e, e + 2]);           // inside surrogate pair
+  const k = s.indexOf('क्ष');
+  const [a, b] = S.snapSelection(s, k + 1, k + 2);                          // inside conjunct
+  assert.ok(a <= k + 1 && b >= k + 2);
+  assert.equal(S.utf16ToCp(s, S.snapSelection(s, 0, 1)[1]), 1);            // ASCII unchanged
+});
+
+test('rangeFromSelection returns code-point offsets or null for empty selections', () => {
+  const s = '😀 Sita Rao';
+  const u = s.indexOf('Sita');
+  assert.deepEqual(S.rangeFromSelection(s, [u, u + 8]), [2, 10]);
+  assert.equal(S.rangeFromSelection(s, [u, u]), null);
+  assert.equal(S.rangeFromSelection(s, null), null);
+});

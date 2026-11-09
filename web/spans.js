@@ -41,7 +41,24 @@
   const canCopy = (state, text, entities) =>
     state.outputKey !== null && state.outputKey === selectionKey(text, entities);
 
-  const api = { cpToUtf16, utf16ToCp, cpSlice, highlightSegments, scoreLabel, selectionKey, canCopy };
+  // Expand a UTF-16 selection outward to grapheme boundaries (never split emoji or conjuncts).
+  function snapSelection(s, start, end) {
+    if (!(typeof Intl !== 'undefined' && Intl.Segmenter)) return [start, end];
+    const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    const b = [0, ...Array.from(seg.segment(s), x => x.index), s.length];
+    return [Math.max(...b.filter(x => x <= start)), Math.min(...b.filter(x => x >= end))];
+  }
+
+  // Textarea selection (UTF-16) -> grapheme-safe code-point [start, end), or null if empty.
+  function rangeFromSelection(s, sel) {
+    if (!sel || sel[0] === sel[1]) return null;
+    const [a, b] = snapSelection(s, Math.min(sel[0], sel[1]), Math.max(sel[0], sel[1]));
+    const start = utf16ToCp(s, a), end = utf16ToCp(s, b);
+    return start < end ? [start, end] : null;
+  }
+
+  const api = { cpToUtf16, utf16ToCp, cpSlice, highlightSegments, scoreLabel, selectionKey, canCopy,
+    snapSelection, rangeFromSelection };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.PiiSpans = api;
 })(typeof window !== 'undefined' ? window : this);

@@ -211,3 +211,14 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
   3. W14: owner reads >=13 more papers (rows 3-15), full reads of REDACT/PII-Bench, advisor framing.
   4. Optional per plan cut order: dev-tuned threshold experiment (A2) under a new experiment ID; ADDRESS fragment merging as a new method version.
 - **Blocked on humans:** D10/D11 (solo amendments), D12 (Hindi verification), D13–D15 (deadline/venue/ethics), D21 (Intel runtimes in Windows torch), project LICENSE choice.
+
+---
+
+## 2026-11-09 — Product completion: UI gaps, W08 accessibility/mobile, end-to-end acceptance
+- **Branch:** `feat/product-completion` (from `feat/w05-hybrid`). **Status:** **Implemented + Executed** (automated tests + manual browser run in the Claude desktop built-in browser; real model loaded; fictional text).
+- **Fixed gaps/defects (tests first: 3 static + 2 Node tests failed before):** stale detection results discarded if the text changed while analyzing (plan §10.3); per-span **"Set to selection"** range editing (§10.1.4) with grapheme-safe snapping moved to tested `spans.js`; clipboard failure now selects the sanitized output for manual copy (§10.1.6); **About & privacy** section (§10.1 E); empty-input message; mobile: engine `<select>` overflowed its panel at 375 px → constrained.
+- **W08 keyboard:** Tab order prompt → engine → Detect → Clear → label → Add → Sanitize; focus outline solid 2.4 px; Enter on Detect → hybrid result; Space unticks a span → count 2, Copy disabled; Enter on Sanitize → unticked name kept, others redacted; Enter on Copy → clipboard API blocked in the embedded pane → fallback selected the output (direct clipboard write **not verified** in this browser).
+- **W08 mobile (375×812 emulation):** `scrollWidth` 375 = viewport; after fix no element extends beyond its panel. Physical Galaxy A35 check not done (optional).
+- **E2E (hybrid, real model):** S1 → PERSON `Ravi Kumar` (hybrid), EMAIL, PHONE `+91 90000 00000`; S2 → PERSON `सीता राव` (cue), EMAIL, POSTAL_CODE `५६०००१`; S3 → PERSON `Sita Rao` (hybrid), ID_LIKE `0123 4567 8901`; S4 → PERSON `रवि कुमार` (model), PHONE `९०००००००००` (hybrid), EMAIL. Manual re-add of an existing span merged into one placeholder; non-PII text preserved exactly (`Please call | on | and email |.`).
+- **Long prompt:** 8,258 code points (~1,600 words, many model windows), hybrid analyze 5.8 s; 4/4 entities at start, middle and end found; none present in sanitized output; output length delta +9 (placeholders only).
+- **Tests:** `Ran 110 tests OK (skipped=1)`; Node `pass 10 fail 0`.

@@ -41,7 +41,15 @@ function renderList() {
     const source = document.createElement('span'); source.className = 'source'; source.textContent = S.scoreLabel(e);
     const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = 'Remove'; remove.type = 'button';
     remove.addEventListener('click', () => { entities.splice(i, 1); invalidateOutput(); render(); });
-    row.append(cb, kind, value, where, source, remove); container.append(row);
+    const adjust = document.createElement('button'); adjust.className = 'secondary'; adjust.type = 'button';
+    adjust.textContent = 'Set to selection'; adjust.setAttribute('aria-label', 'Set span ' + (i + 1) + ' to the text selected in the prompt');
+    adjust.addEventListener('click', () => {
+      const r = S.rangeFromSelection($('prompt').value, selectedRange);
+      if (!r) return msg('Select the correct text in the prompt box first, then click "Set to selection".');
+      [e.start, e.end] = r; e.source = 'manual'; e.score = 1; e.accepted = true;
+      invalidateOutput(); render(); msg('Span ' + (i + 1) + ' range updated.');
+    });
+    row.append(cb, kind, value, where, source, adjust, remove); container.append(row);
   });
   if (!entities.length) container.textContent = 'No spans. Add a missed span manually if needed.';
 }
@@ -69,8 +77,12 @@ async function post(path, payload) {
 
 $('analyze').addEventListener('click', async () => {
   try {
-    const mode = $('mode').value;
-    const data = await post('/analyze', mode === 'auto' ? { text: $('prompt').value } : { text: $('prompt').value, mode });
+    const mode = $('mode').value, text = $('prompt').value;
+    if (!text.trim()) return msg('Paste or type some text first.');
+    msg('Detecting…');
+    const data = await post('/analyze', mode === 'auto' ? { text } : { text, mode });
+    // Never apply spans computed for different text (plan §10.3).
+    if ($('prompt').value !== text) return msg('Text changed during detection; results discarded. Run detection again.');
     entities = data.entities.map(e => ({ ...e, accepted: true }));
     invalidateOutput('No sanitized output yet.'); render();
     msg('Engine used: ' + data.engine_used + '. ' + (data.warnings || []).join(' '));
@@ -91,17 +103,11 @@ refreshModelState();
 $('prompt').addEventListener('select', () => { selectedRange = [$('prompt').selectionStart, $('prompt').selectionEnd]; });
 $('prompt').addEventListener('input', () => { entities = []; selectedRange = null; invalidateOutput('Text changed. Run detection again.'); render(); });
 
-function snapSelection(s, start, end) {
-  if (!(Intl && Intl.Segmenter)) return [start, end];
-  const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-  const boundaries = [0, ...Array.from(seg.segment(s), x => x.index), s.length].sort((a, b) => a - b);
-  return [Math.max(...boundaries.filter(x => x <= start)), Math.min(...boundaries.filter(x => x >= end))];
-}
 $('add').addEventListener('click', () => {
   const s = $('prompt').value; if (!selectedRange || selectedRange[0] === selectedRange[1]) return msg('First select the exact missed text inside the prompt field.');
-  const [a, b] = snapSelection(s, ...selectedRange);
-  const start = S.utf16ToCp(s, a), end = S.utf16ToCp(s, b);
-  if (start >= end) return msg('Invalid selected span');
+  const r = S.rangeFromSelection(s, selectedRange);
+  if (!r) return msg('Invalid selected span');
+  const [start, end] = r;
   const overlaps = entities.some(e => e.accepted && e.start < end && start < e.end);
   entities.push({ start, end, label: $('manual-label').value, score: 1, source: 'manual', accepted: true });
   invalidateOutput(); render();
@@ -122,7 +128,12 @@ $('sanitize').addEventListener('click', async () => {
 $('copy').addEventListener('click', async () => {
   if (!S.canCopy({ outputKey }, $('prompt').value, entities)) { invalidateOutput(); return msg('Output is out of date. Sanitize again before copying.'); }
   try { await navigator.clipboard.writeText($('output').textContent); msg('Sanitized text copied. Clipboard history may retain it.'); }
-  catch (e) { msg('Clipboard access denied. Select and copy the output manually.'); }
+  catch (e) {
+    // Fallback: select the sanitized output so the user can press Ctrl+C / long-press Copy.
+    const range = document.createRange(); range.selectNodeContents($('output'));
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    msg('Clipboard blocked by the browser. The sanitized output is selected: press Ctrl+C (or long-press → Copy).');
+  }
 });
 $('reset').addEventListener('click', () => {
   $('prompt').value = ''; entities = []; selectedRange = null;

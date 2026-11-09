@@ -27,6 +27,20 @@ class TestWebStatic(unittest.TestCase):
     def test_scores_not_shown_as_percentages(self):
         self.assertNotIn('*100', self.read('app.js').replace(' ', ''))
 
+    def test_about_privacy_section_present(self):
+        html = self.read('index.html')
+        self.assertIn('id="about"', html)
+        for phrase in ('not a privacy guarantee', 'clipboard', 'never stored'):
+            self.assertIn(phrase, html.lower())
+
+    def test_stale_detection_results_are_discarded(self):
+        self.assertIn('Text changed during detection', self.read('app.js'))
+
+    def test_span_range_can_be_edited_and_copy_has_manual_fallback(self):
+        src = self.read('app.js')
+        self.assertIn('Set to selection', src)
+        self.assertIn('selectNodeContents', src)
+
     def test_spans_script_loaded_before_app(self):
         html = self.read('index.html')
         self.assertLess(html.index('src="/spans.js"'), html.index('src="/app.js"'))
