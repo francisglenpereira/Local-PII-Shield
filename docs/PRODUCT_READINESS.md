@@ -1,6 +1,6 @@
 # Product readiness — Local PII Shield (2026-11-09)
 
-**Verdict: CONDITIONALLY READY** — the local product works end to end and passes its acceptance tests on this laptop; conditions are listed in §6. It is a research prototype, **not** a privacy guarantee.
+**Verdict: CONDITIONALLY READY — ready for a live demonstration on this laptop with fictional data.** Conditions: known detection limits (§6), unfinished master-plan items (§6c) and open owner/advisor decisions (§7). It is a research prototype, **not** a privacy guarantee.
 
 ## 1. Launch (Windows PowerShell, from the project folder)
 
@@ -28,7 +28,7 @@ Without the model download the app still runs (rules-only, with a warning). If P
 ## 3. Acceptance evidence (details and commands in `docs/STATUS.md`)
 | Check | Result |
 |---|---|
-| Automated tests | `scripts\run_tests.ps1` → Python **110 OK** (1 model test skipped by default; passes with `-WithModel`), Node **10/10** |
+| Automated tests (on `main`, final) | `scripts\run_tests.ps1 -WithModel` → Python **112 OK, 0 skipped** (incl. real offline model test), Node **10/10**, `ALL TESTS PASSED` |
 | Clean room | fresh `git clone` + fresh package-free `.venv`: all tests pass; dataset regenerates the frozen SHA-256 hashes; server starts in rules-only mode (`/health` model_ready false, explicit hybrid → 503); with model files copied into the clone: model `ready`, hybrid analysis OK |
 | Four-slice E2E (browser, real model) | S1/S2/S3/S4 fictional prompts → expected names, emails, phones (incl. `+91` and Devanagari digits), PIN, ID detected; manual add/merge; sanitized output keeps all non-PII text |
 | Long prompt | 8,258 code points: hybrid 5.8 s, 4/4 entities found across windows, none left in output |
@@ -61,6 +61,22 @@ Without the model download the app still runs (rules-only, with a warning). If P
 - Results are on synthetic templates only; Devanagari labels not human-verified (D12).
 - Direct clipboard write not verified in the embedded test browser (fallback verified); no physical phone test; no screen-reader test; no automated browser E2E (Playwright not installed).
 - Stdlib HTTP server, single user, not hardened for network exposure.
+
+## 6b. Final verification on `main` (2026-11-09)
+- All feature branches fast-forwarded into `main` (linear history, no conflicts; each branch has 0 commits not in `main`).
+- `.\scripts\start_app.ps1` launched the real app; the browser opened `http://127.0.0.1:8765`; model `ready (offline, CPU)` after 17 s; a Hinglish + Devanagari-digit prompt → PERSON, EMAIL, POSTAL_CODE detected and sanitized.
+- Defects found and fixed on `main`: (1) intermittent connection reset on rejected chunked requests (28/300 → 0/300; regression test, commit 9518ef1); (2) stale header text "Offline rules engine" although the local model runs (static test, commit 5e484e7).
+- Added `THIRD_PARTY_NOTICES.md`; the project's own LICENSE is still an owner decision.
+
+## 6c. Master-plan items NOT finished (honest list)
+| Plan item | State |
+|---|---|
+| FastAPI `/api/v1/*` backend (plan §4, §9, W02) | **Not done.** Working backend is the stdlib server (`/analyze`, `/sanitize`, `/health`, `/model-status`) with the same behaviour: modes, truthful engine, 503/413/422, no echo. |
+| React + TypeScript + Vite UI (plan §4, W06) | **Not done.** Plain-JS UI kept under the plan's tool-chain fallback (§4); all review features implemented. |
+| Cold install on **both** laptops (§21-A) | One machine only (D06); same-laptop clean room done (D10 pending advisor). |
+| Full flow with the network physically disabled (§21-A) | Not done (needs a system network change). Evidence instead: offline flags, sockets-blocked model run, no remote URLs, loopback-only. |
+| Screen-reader test, physical phone test, Playwright E2E (§10.2, §14.3) | Not done (Playwright optional in the plan). |
+| Human-verified Hindi labels, ≥15-paper review, advisor sign-off, D21, project LICENSE | Owner/advisor actions — OPEN. |
 
 ## 7. Remaining blockers / open decisions
 D21 (Intel MKL/OpenMP in Windows PyTorch wheel — license decision), project LICENSE choice, D10/D11/D12 and D13–D15 advisor/academic decisions, 13 more literature rows, branches not merged (`feat/w01-w10-w04` → `feat/w05-hybrid` → `feat/product-completion`).
