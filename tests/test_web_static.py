@@ -27,6 +27,11 @@ class TestWebStatic(unittest.TestCase):
     def test_scores_not_shown_as_percentages(self):
         self.assertNotIn('*100', self.read('app.js').replace(' ', ''))
 
+    def test_header_describes_actual_engines(self):
+        html = self.read('index.html')
+        self.assertNotIn('Offline rules engine;', html)  # stale: the app also runs a local model
+        self.assertIn('local model', html.lower())
+
     def test_about_privacy_section_present(self):
         html = self.read('index.html')
         self.assertIn('id="about"', html)

@@ -229,3 +229,14 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Scripts (commit 535f277):** `scripts/start_app.ps1` (`-RulesOnly`), `scripts/run_tests.ps1` (`-WithModel`).
 - **Clean room:** `git clone --branch feat/product-completion` into the session scratchpad; `py -3.12 -m venv .venv` (no packages); `scripts\run_tests.ps1` → `Ran 110 tests OK (skipped=1)`, Node `pass 10 fail 0`, `ALL TESTS PASSED`. Dataset regeneration in the clone → dev/test/challenge SHA-256 all match. Server from the clone with no model/torch → `/health` `engine rules, model_ready false`, `/model-status not_installed`, analyze → rules + degraded warning, explicit hybrid → 503. With model files copied (local copy, no download) and the main `.venv` interpreter → `model_ready true`, `ready`, analyze `hybrid`. Full dependency reinstall from PyPI was **not** repeated (avoids re-downloading ~130 MB; W04 install log stands). Clean-room copy deleted afterwards.
 - **Deliverable:** `docs/PRODUCT_READINESS.md` — verdict **CONDITIONALLY READY** (limitations and open decisions listed there).
+
+---
+
+## 2026-11-09 — Merged to `main` + final verification
+- `main` fast-forwarded to include `feat/m0-m1-baseline-email-fix`, `feat/w01-w10-w04`, `feat/w05-hybrid`, `feat/product-completion` (all ancestors; 0 unmerged commits each). Nothing pushed.
+- **Defect 1 (fixed, commit 9518ef1):** first `run_tests.ps1 -WithModel` on `main` → `Ran 110 tests FAILED (errors=1)` (`test_missing_length_or_chunked_body_rejected`); reproduced 28/300 `ConnectionAbortedError` on chunked requests rejected with 411 before the body was read. Fix: bounded chunked-body drain. Repro after fix: 300/300 → 411. New regression test (150 requests).
+- **Launch check:** `powershell -ExecutionPolicy Bypass -File .\scripts\start_app.ps1` → app served at `http://127.0.0.1:8765`, opened in the built-in browser; model ready after 17 s; detect → sanitize OK.
+- **Defect 2 (fixed):** header text "Offline rules engine" was stale (model also runs) → corrected; static test added.
+- **Added:** `THIRD_PARTY_NOTICES.md`.
+- **Final tests on `main`:** `scripts\run_tests.ps1 -WithModel` → `Ran 112 tests OK` (0 skipped), Node `pass 10 fail 0`, `ALL TESTS PASSED`.
+- **Not finished vs plan:** FastAPI `/api/v1` backend (W02) and React/TS UI (W06) not implemented (stdlib server + plain-JS UI under plan §4 fallback); two-laptop install (one machine only); physically network-disconnected run; screen-reader/phone/Playwright checks; owner/advisor items. See `docs/PRODUCT_READINESS.md` §6c.
