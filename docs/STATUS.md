@@ -26,7 +26,7 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
     (loopback-only bind confirmed). Server stopped; port 8765 not listening afterwards.
 - **Defects found (rules engine, not yet fixed unless noted):**
   1. EMAIL followed by `.` not detected — the app's default demo text leaks its email. → fixed in M1 below.
-  2. Kannada digits `೫೬` in `tests/test_core.py` despite no-Kannada rule. → fixed in M1 below.
+  2. Kannada digits (U+0CEB, U+0CEC) in `tests/test_core.py` despite no-Kannada rule. → fixed in M1 below.
   3. PERSON over-capture: `Mera naam Sita Rao hai` → `Sita Rao hai`; `सीता है`; `सीता।`; `ravi kumar and`.
   4. PHONE span can include a trailing space (`'9000000000 '` before ` .`).
   5. `sanitize()` re-runs `reconcile()`: overlapping manual spans silently dropped; PHONE outranks ID_LIKE (plan §8.6 says opposite).
@@ -37,3 +37,16 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Files touched (M0):** `.gitignore` (ignore `*.safetensors`, `*.bin`, `*.pt`, `.claude/settings.local.json`), `docs/DECISIONS.md`, `docs/STATUS.md`.
 - **Blockers:** D12 (no Devanagari reader) for Hindi label claims; D10/D11 need advisor.
 - **Next:** M1 (email trailing punctuation + language-neutral digit test).
+
+---
+
+## 2026-11-09 — M1: EMAIL trailing punctuation + remove Kannada digits (W03/W09)
+- **Status:** **Implemented + Executed** (unit tests and local HTTP smoke). Not Measured (no benchmark yet).
+- **Files:** `pii/core.py` (EMAIL end guard only), `tests/test_core.py` (Kannada digits → Devanagari + full-width digits; new `TestEmailBoundaries`, 5 test methods, 20 subtests).
+- **Change:** EMAIL end lookahead `(?![\w.-])` → `(?![\w-]|\.[\w-])`. A trailing `.` that does not start another domain label is now allowed and left outside the span.
+- **Test-first evidence:** before the fix, `py -3.12 -B -m unittest discover -s tests` → `Ran 17 tests ... FAILED (failures=6)`; the failures were exactly the trailing-`.` cases (`.`, `..`, `...`, `. Next sentence`, subdomain+plus-tag, default UI demo prompt).
+- **After the fix:** `py -3.12|-3.13|-3.14 -B -m unittest discover -s tests -v` → `Ran 17 tests ... OK` on all three.
+- **HTTP smoke (fictional text):** `POST /analyze` now returns EMAIL `[29,49]`; `POST /sanitize` → `... Email [PII_EMAIL_1]. ...` (full stop preserved), `redaction_count` 3. Server stopped cleanly.
+- **Kannada check:** scan of all tracked files for code points U+0C80–U+0CFF → none.
+- **Limitations:** EMAIL is still a format heuristic (no RFC compliance, ASCII-only domains); defects 3–9 above remain open.
+- **Next:** M2 — PERSON boundary over-capture (`hai`, `है`, danda, lowercase run-on), test-first.

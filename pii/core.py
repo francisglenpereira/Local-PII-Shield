@@ -21,7 +21,9 @@ class Entity:
         return asdict(self)
 
 # Format-only identifier matching. These are *not* identity validations.
-EMAIL = re.compile(r'(?<![\w.+-])[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?![\w.-])', re.UNICODE)
+# EMAIL end guard: reject a following word char/hyphen or a '.' that starts another
+# domain label, but allow sentence punctuation such as a trailing '.' (not consumed).
+EMAIL = re.compile(r'(?<![\w.+-])[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?![\w-]|\.[\w-])', re.UNICODE)
 PHONE = re.compile(r'(?<!\w)(?:\+\s*91[\s-]?)?[6-9][\s-]?(?:\d[\s-]?){9}(?!\w)', re.UNICODE)
 PIN = re.compile(r'(?<!\w)[1-9]\d{5}(?!\w)', re.UNICODE)
 ID = re.compile(r'(?<!\w)(?:\d[ -]?){11}\d(?!\w)', re.UNICODE)

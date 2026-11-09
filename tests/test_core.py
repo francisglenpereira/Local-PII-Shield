@@ -43,7 +43,49 @@ class TestCore(unittest.TestCase):
         t='call ' + '9' + '0' * 9 + ' or email demo@example.invalid'
         self.assertEqual(rules_detect(t),rules_detect(t))
     def test_digit_normalization_does_not_move_offsets(self):
-        s='😀 १२३४ ೫೬'
-        self.assertEqual(len(s),len(_ascii_digits(s)))
+        # Language-neutral: Devanagari digits + full-width digits (U+FF11..), emoji before them.
+        s='😀 १२३४ １２'
+        normalized=_ascii_digits(s)
+        self.assertEqual(len(s),len(normalized))
+        self.assertEqual(normalized,'😀 1234 12')
+
+
+EMAIL_VALUE='demo@example.invalid'
+
+
+class TestEmailBoundaries(unittest.TestCase):
+    """M1: an email followed by sentence punctuation must still be found, with an exact span."""
+
+    def assertExactEmail(self, text, expected=EMAIL_VALUE):
+        spans=[text[e.start:e.end] for e in rules_detect(text) if e.label=='EMAIL']
+        self.assertEqual(spans,[expected],msg=f'EMAIL spans for {text!r}')
+
+    def test_email_followed_by_punctuation(self):
+        for suffix in ['.', '..', '...', ',', ';', ':', '!', '?', ')', '।', '. Next sentence', '']:
+            with self.subTest(suffix=suffix):
+                self.assertExactEmail('Mail '+EMAIL_VALUE+suffix)
+
+    def test_email_inside_parentheses_and_devanagari_sentence(self):
+        self.assertExactEmail('('+EMAIL_VALUE+').')
+        self.assertExactEmail('मेरा ईमेल '+EMAIL_VALUE+'।')
+
+    def test_email_with_subdomain_and_plus_tag_at_sentence_end(self):
+        value='first.last+tag@mail.example.invalid'
+        self.assertExactEmail('Write to '+value+'.', expected=value)
+
+    def test_default_ui_demo_prompt_email_detected(self):
+        # Same text as the textarea default in web/index.html.
+        text=('My name is Ravi Kumar. Please email me at ravi@example.invalid. '
+              'Mera phone number [fictional number] hai. मेरा पिन ५६०००१ है.')
+        self.assertExactEmail(text, expected='ravi@example.invalid')
+        out,_=sanitize(text,rules_detect(text))
+        self.assertNotIn('ravi@example.invalid',out)
+        self.assertIn('[PII_EMAIL_1].',out)  # the full stop survives sanitization
+
+    def test_email_negative_controls(self):
+        for text in ['user@', '@example.invalid', 'demo@example.', 'demo@localhost.', 'no email here.']:
+            with self.subTest(text=text):
+                self.assertFalse(any(e.label=='EMAIL' for e in rules_detect(text)))
+
 
 if __name__=='__main__': unittest.main()
