@@ -1,0 +1,36 @@
+My project root is:
+C:\Users\franc\Downloads\FinalYearProject_Sanitizer\Local_PII_Shield_Starter_with_Final_Master_Plan_v2\Local_PII_Shield_Project_Starter_v2
+
+Open/use THIS exact folder as your workspace (not its parent folder). I am a Claude Code beginner and I am starting this project now.
+
+Read ALL of these thoroughly before modifying anything:
+- CLAUDE.md
+- AGENTS.md
+- README.md
+- .gitignore
+- docs/FINAL_MASTER_PLAN.md (entire file)
+- docs/DECISIONS.md
+- docs/G0_CHECKLIST.md
+- docs/STATUS.md
+- every existing file in pii/, tests/ and web/
+- list and inspect PonyTailSkills/ safely, but don't assume .SKILLS files have been installed as native Claude Code skills, and don't run their scripts.
+
+The final master plan and approved decisions govern the implementation. This is an EXISTING rules-only POC, not a blank project. No Kannada, no paid or proprietary REQUIRED product dependencies, no paid APIs or cloud inference, no surveys or fieldwork, no real private data. We will use local synthetic data and public literature only. The final paper is required.
+
+My CURRENT available hardware is one Windows 11 laptop, Ryzen 7 7840HS, 16 GB RAM, RTX 3050 6 GB; a Samsung Galaxy A35 can be used for optional manual responsive testing. Do not assume a second laptop is available or report two-device benchmarks as completed. CPU is the baseline; GPU optional.
+
+PHASE 1 — AUDIT NOW (read-only, except safely running existing tests):
+1. Confirm exact current working directory; print a concise repo tree.
+2. Read and reconcile ALL the documents; report contradictions and stale assumptions.
+3. Analyze every Python/HTML/CSS/JS file, all tests, API endpoints and the privacy/security posture.
+4. Check Python/Git availability. Do not install or upgrade anything globally.
+5. Run the existing unittest suite and, if safe, test the localhost application using fictional demo text. Show real command/output evidence; never invent test results.
+6. Determine whether Git is initialized, without changing Git state.
+7. Build a gap matrix mapping existing code to all mandatory milestones and G0 criteria in the master plan.
+8. Explain the system to me in beginner-friendly terms without skipping architecture or risks.
+9. Ask only the remaining important unanswered questions, grouped in small batches. Use AskUserQuestion if actually available; otherwise ask me conversationally. Record proposed updates, do not silently replace locked decisions.
+10. Recommend the FIRST smallest implementation task, exact files, tests and acceptance criteria.
+
+STOP after the audit report and wait for my approval before writing code, installing dependencies, downloading GLiNER or editing project files. Do not generate a new architecture or a new master plan. After I approve a task, follow Plan -> Execute -> Verify -> Record, and update docs/STATUS.md and docs/DECISIONS.md with actual evidence.
+
+Start by confirming that you can see the folder, CLAUDE.md and docs/FINAL_MASTER_PLAN.md.

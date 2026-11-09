@@ -1,0 +1,17 @@
+# local/private generated data; never publish private prompts
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+node_modules/
+frontend/dist/
+models/
+.cache/
+data/private_generated/
+results/
+*.log
+.env
+.env.*
+.DS_Store
