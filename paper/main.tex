@@ -26,19 +26,19 @@
 \IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
 \textit{Vidyavardhaka College of Engineering} \\
 P.B. No. 206, Kannada Sahithya Parishath Rd, \\
-III Stage, Gokulam, Mysuru, Karnataka 57001, India}
+III Stage, Gokulam, Mysuru, Karnataka 570002, India}
 \and
 \IEEEauthorblockN{Karthik Upadri C P}
 \IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
 \textit{Vidyavardhaka College of Engineering} \\
 P.B. No. 206, Kannada Sahithya Parishath Rd, \\
-III Stage, Gokulam, Mysuru, Karnataka 57001, India}
+III Stage, Gokulam, Mysuru, Karnataka 570002, India}
 \and
 \IEEEauthorblockN{J Hemanth}
 \IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
 \textit{Vidyavardhaka College of Engineering} \\
 P.B. No. 206, Kannada Sahithya Parishath Rd, \\
-III Stage, Gokulam, Mysuru, Karnataka 57001, India}
+III Stage, Gokulam, Mysuru, Karnataka 570002, India}
 }
 
 \maketitle
@@ -61,6 +61,28 @@ The contributions are modest and concrete: (i) an open, offline review-and-sanit
 
 \section{Related Work}
 \textbf{PII benchmarks.} REDACT~\cite{vats2026redact} is a synthetic multilingual benchmark with 51 entity types across 25 languages, built with a covering-array sampler whose axes include code-switching; it evaluates Presidio, GLiNER and several hosted language models. PII-Bench~\cite{shen2026piibench} studies query-aware protection, asking whether a system can tell which personal details a prompt actually needs. Our work overlaps with REDACT in evaluating rules and GLiNER on synthetic, partly code-switched text, so we do not present the benchmark as a contribution in its own right; instead we narrow the scope to Hindi, Hinglish and mixed script, add a human review step, and measure leakage and false alarms of a specific local hybrid.
+
+Table~\ref{tab:position} sets the three studies side by side, using only facts stated in the published papers' abstracts and our own artifacts. REDACT is far broader in languages, entity types and systems, and PII-Bench addresses a different question (which personal details a query needs). Our study is much smaller and covers only four slices of two languages. Its distinguishing features are narrower: a human review step built into the tool, fully offline execution on a CPU, a family-split protocol fixed before testing, and a leakage metric that measures what text would actually be exposed.
+
+\begin{table}[t]
+\centering
+\caption{Positioning against the closest published benchmarks (facts from their abstracts; -- = not applicable or not stated)}
+\label{tab:position}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}p{14mm}p{21mm}p{17mm}p{22mm}@{}}
+\toprule
+ & REDACT~\cite{vats2026redact} & PII-Bench~\cite{shen2026piibench} & This work \\
+\midrule
+Languages & 25 languages, 9 scripts; code-switching axis & not stated in abstract & English, Hindi (Devanagari), Hinglish, mixed script \\
+Labels & 51 entity types & 7 PII types, 55 subcategories & 6 labels \\
+Size & 13{,}427 records & 2{,}842 test samples & 3{,}000 + 300 challenge \\
+Systems & Presidio, GLiNER, OpenAI Privacy Filter, GPT-4.1, Claude Sonnet 4.6 & current models (not listed in abstract) & regex, rules, GLiNER, hybrid, Presidio$\dagger$ \\
+Focus & detection across languages & query relevance of PII & local review tool, leakage \\
+Offline tool & -- & -- & yes (CPU, loopback only) \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \textbf{Code-mixed NLP.} Hindi--English code-mixing has received sustained attention: Singh et al.~\cite{singh2018hinglishner} built a named-entity corpus from code-mixed social media text, and the GLUECoS~\cite{khanuja2020gluecos} and LinCE~\cite{aguilar2020lince} benchmarks collect code-switched tasks, including named-entity recognition. These resources target general entities in social media rather than personal data in assistant prompts, and they are not designed for offline privacy tooling.
 
@@ -137,7 +159,7 @@ so a span leaks unless every one of its characters is covered. We further report
 
 \textbf{Methods.} B0 is a naive regex baseline without cues or non-ASCII digits; B2, B3 and B4 are described above; A1 is B4 with all cue checks and cue-based names removed. B1, Presidio~\cite{presidio} with the English spaCy small model and its default recognisers, was not part of the pre-registered run; it was added afterwards with a fixed, untuned configuration and is marked $\dagger$. Presidio has no Hindi model, so its weak Hindi results reflect coverage rather than a flaw on languages it supports, and we map its LOCATION type to ADDRESS as the closest match.
 
-\section{Results}
+\section{Results}\label{sec:results}
 \begin{table*}[t]
 \centering
 \caption{Test set (\NTest{} prompts, \NTestFam{} families). Exact-span micro scores and entity leakage with 95\% family-bootstrap intervals; false redaction is the share of PII-free prompts with any prediction; latency is median per prompt on CPU. $\dagger$ post-hoc comparator, untuned.}
@@ -191,6 +213,12 @@ Table~\ref{tab:main} summarises the test split. The rules are precise (97.1\%) b
 
 \textbf{Costs.} The hybrid falsely flags at least one span in \BfourFR\% of PII-free test prompts, compared with none for the rules. Of its 143 false spans on these prompts, 104 are model ADDRESS predictions, and 91 of the 143 contain no digits (largely words such as place names). A median prompt takes \BthreePsTwoLat\,ms with the model (95th percentile \BthreePninefiveLat\,ms) against well under a millisecond for rules, and loading the model takes about \ModelLoad\,s and roughly 3.5\,GB of memory. In the interface, an 8{,}258-character prompt spanning many windows was analysed in 5.8\,s, with all four planted entities found.
 
+\textbf{Prompt-level view.} Entity counts understate the practical risk. Measured per prompt, \BfourPromptLeak\% of the PII-containing test prompts still contain at least one entity that the hybrid leaves uncovered. A user who accepted every proposal without reading would therefore expose some personal data in about half of the prompts that contain any. This figure, more than the micro F1, is the reason we treat the review step as mandatory.
+
+\textbf{Consistency with the development split.} The development split was used only as a sanity check before the test run, but it shows the same ordering of the main comparison. On its 960 prompts the hybrid leaked 29.4\% of entities, the rules 40.4\% and the model 57.4\%. The F1 scores of hybrid and rules were tied there (both 74.7\%), which is consistent with the inconclusive F1 difference on the test split. The model's F1 on the development split was 35.0\%, close to its test value.
+
+\textbf{Latency by script.} In the stand-alone feasibility probe, which ran with network sockets blocked, the eight demonstration prompts took 157--209\,ms each at the median. The two Devanagari prompts were the slowest (196 and 209\,ms) although they were not the longest. We did not investigate the cause further; for interactive use the difference is small compared with the model's start-up time.
+
 \textbf{Challenge set.} On the five unseen challenge families the ordering is the same (hybrid F1 69.7\%, leakage 32.1\%), but intervals are very wide (leakage 7.6--56.9\%), and the cue-free ablation flagged every PII-free challenge prompt because it treats any six-digit amount as a postal code.
 
 \section{Error Analysis}
@@ -206,7 +234,39 @@ To investigate the remaining leakage, we examined the hybrid's test predictions 
 
 \textbf{False alarms.} Model ADDRESS predictions on place names, station names and routes in PII-free prompts are the main source of false redactions. A stricter policy, for example requiring a number or an address cue near a model ADDRESS span, would likely remove many of them, but we did not test it because any change after the frozen run requires a new experiment.
 
-\section{Discussion and Limitations}
+\section{Reproducibility and Verification}
+Because the study reports measurements from one machine and a single run, we took care that every number can be regenerated and checked independently. Table~\ref{tab:repro} lists the pinned components.
+
+\begin{table}[t]
+\centering
+\caption{Pinned components and integrity checks}
+\label{tab:repro}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{21mm}p{55mm}@{}}
+\toprule
+Component & Pinned version / check \\
+\midrule
+Runtime & Python 3.12.4, CPU only, Windows 11 \\
+Model & gliner\_multi-v2.1, revision 443d26d6, safetensors only; SHA-256 verified before every load \\
+Tokenizer & mdeberta-v3-base revision a0484667 (configuration and tokenizer files only) \\
+Libraries & gliner 0.2.30, torch 2.15.0 (CPU), transformers 5.22.2, protobuf 7.36.2; 39 packages in lock file \\
+Comparator & presidio-analyzer 2.2.366, spaCy 3.8.18, en\_core\_web\_sm 3.8.0; separate environment, 54 packages \\
+Data & generator seed 2026; SHA-256 of each split stored in a manifest \\
+Tests & 112 Python + 10 JavaScript tests; one loads the real model offline \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Frozen data and order of steps.} The generator is deterministic, and the manifest records a SHA-256 hash for each split. The benchmark runner refuses to start if a split file does not match its recorded hash, so a silently edited test file cannot be scored. Regenerating the data from a fresh clone of the repository reproduced all three hashes. The evaluation plan was committed to version control before any method was run on the test or challenge split, so the commit history documents the order of decisions.
+
+\textbf{Offline execution.} Model weights are downloaded once from a pinned revision, and only the safetensors file is fetched; the repository also offers a pickle-format checkpoint, which we never load. At run time the loader works in offline mode with telemetry disabled. A separate feasibility probe ran the model with all network sockets blocked inside the process. It loaded the model in 8.2\,s, reached a median of 171.5\,ms and a 95th percentile of 214.3\,ms per prompt over 80 runs, used at most 3{,}473\,MB of working memory, and produced no offset mismatches. The longer load time in Section~\ref{sec:results} (\ModelLoad\,s) includes importing the deep-learning libraries, which the probe timed separately (11.7\,s for imports plus 8.2\,s for loading).
+
+\textbf{Separate comparator environment.} Presidio requires a NumPy version older than the one used by the model environment. Rather than downgrade a pinned dependency, we installed the comparator in its own environment, wrote its predictions to a file, and scored them with the same metric code. All 39 packages in the model environment and all 54 in the comparator environment report OSI-approved licences in their metadata; the single exception concerns the Intel runtime libraries noted in Section~\ref{sec:disc}.
+
+\textbf{Generated paper numbers.} Every result in this paper's tables, figure and text is produced by a script that reads the recorded result files. The script writes the LaTeX tables, the plot coordinates and the numeric macros, so no measured value was typed by hand. A further check confirms that every citation, cross-reference and numeric macro resolves.
+
+\section{Discussion and Limitations}\label{sec:disc}
 The evidence supports only a narrow conclusion: on this synthetic benchmark, adding a multilingual tagger to context-aware rules covers noticeably more personal data, at the price of frequent false alarms and model latency, and it helps little for Devanagari text. In a review tool, false alarms are cheaper than misses, because a user can untick a highlighted span but may not notice an unhighlighted one; even so, a third of entities remain uncovered, so the review step is essential rather than optional.
 
 Several limitations bound these findings. First, the data are templated and synthetic, written by the project team; real prompts are messier and more varied, so the absolute numbers should not be expected to transfer. Second, only 25 test and development families exist, which makes the intervals wide. Third, nobody on the team reads Devanagari fluently, so the Hindi and mixed-script text and labels were validated by the generator rather than by a human. Fourth, all measurements come from a single laptop and a single run. Fifth, the comparator was added after the pre-registered run and uses an English-only configuration. Finally, the Windows build of PyTorch that we used bundles Intel math libraries that are free but not released under an open-source licence; a fully open runtime remains to be tested.
