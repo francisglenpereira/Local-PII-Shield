@@ -162,3 +162,21 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Commands:** `.venv\Scripts\python.exe -B -m unittest tests.test_dataset` → `Ran 7 tests OK` (determinism, sizes, 20% negatives, family disjointness, ≥100/class, validator catches bad offsets/edges/labels/S1-Devanagari/Kannada/unsynthetic/duplicates/family-crossing). `python research\generate_dataset.py` → 0 validation errors.
 - **Validator finding fixed:** slice script rule had counted Devanagari *digits* as Devanagari script; corrected to letters only (digit script is an independent perturbation per ROMANIZATION_POLICY §3).
 - **Honest limits:** templates and challenge were written by the agent (not by a second person, D11 pending advisor); Devanagari text not human-verified (D12); only 25 + 5 families → family-clustered CIs will be wide; templated text is easier than real prompts.
+
+---
+
+## 2026-11-09 — Milestone D (W12/W13): exp-v1 benchmarks executed once on frozen test + challenge
+- **Status:** **Measured** (this laptop, CPU). Evaluation plan fixed first (commit 9098afd); code 4324245; dev sanity run before test; test and challenge each run **once**; no tuning (GLiNER threshold 0.5 default).
+- **Commands:** `.venv\Scripts\python.exe -B research\run_benchmarks.py --split dev|test|challenge` (dev 201 s; test+challenge in one background job). Metric code verified by a hand-calculated fixture (`tests/test_metrics.py`, 6 tests). Dataset regeneration reproduces all 3 frozen SHA-256 hashes.
+- **Test (2,040 prompts, 17 families) — micro exact-span, family-bootstrap 95% CI:**
+  - B2 rules: P 97.1, R 45.8, F1 62.3 [45.5–75.9], entity leakage 54.2% [38.0–70.0], false redaction on PII-free 0.0%.
+  - B3 GLiNER: P 35.8, R 31.2, F1 33.3 [23.4–44.3], leakage 55.8%, false redaction 38.1%.
+  - **B4 hybrid: P 73.0, R 65.6, F1 69.1 [57.4–79.3], leakage 34.0% [24.0–43.7], false redaction 31.4%.**
+  - A1 (B4 without context cues): F1 63.2, leakage 37.4%. B0 naive: F1 52.9, leakage 62.0%.
+  - Paired: B4−B2 leakage **−28.6 to −11.6 pts** (CI excludes 0); B4−B2 F1 −4.9 to +18.4 (inconclusive); B4−B3 F1 +18.9 to +50.9; B4−A1 F1 +0.1 to +12.7.
+  - Slices (B4 recall/leakage): S1 86.0/14.0, S2 44.3/55.7, S3 83.8/14.7, S4 48.0/51.5 — GLiNER recall on Devanagari slices only 9.5% (S2) / 13.2% (S4).
+  - Classes (B4 leakage): EMAIL 0%, POSTAL_CODE 0%, ID_LIKE 6.2%, PHONE 9.4%, PERSON 50.4%, **ADDRESS 100%** (model fragments addresses into street/locality pieces; strict full-coverage leakage counts the uncovered separator).
+- **Challenge (300 prompts, 5 families):** B2 F1 68.7, leakage 47.7%; B4 F1 69.7 [48.4–87.0], leakage 32.1% [7.6–56.9]; A1 false redaction 100% on PII-free challenge prompts (context-free rules flag amounts) — CIs very wide (5 families).
+- **Latency (per prompt, warm, CPU):** B2 p50 0.09 ms; B3/B4 p50 ~175 ms, p95 ~237 ms; model load ~20 s.
+- **Interpretation limits:** synthetic templates only; one run; one laptop; B1 Presidio not run; Devanagari not human-verified. Negative results kept: GLiNER alone is worse than rules on F1 and adds false redactions; hybrid cost is a 31% false-redaction rate on PII-free prompts.
+- Aggregate tables (no prompt text): `paper/tables/exp-v1_{dev,test,challenge}.md`; raw predictions in git-ignored `results/exp-v1/`.
