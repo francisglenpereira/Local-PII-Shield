@@ -80,6 +80,7 @@ $('analyze').addEventListener('click', async () => {
     const mode = $('mode').value, text = $('prompt').value;
     if (!text.trim()) return msg('Paste or type some text first.');
     msg('Detecting…');
+    $('analyze').setAttribute('aria-busy', 'true'); // presentation only: spinner while waiting
     const data = await post('/analyze', mode === 'auto' ? { text } : { text, mode });
     // Never apply spans computed for different text (plan §10.3).
     if ($('prompt').value !== text) return msg('Text changed during detection; results discarded. Run detection again.');
@@ -87,6 +88,7 @@ $('analyze').addEventListener('click', async () => {
     invalidateOutput('No sanitized output yet.'); render();
     msg('Engine used: ' + data.engine_used + '. ' + (data.warnings || []).join(' '));
   } catch (e) { msg('Detection failed: ' + e.message); }
+  finally { $('analyze').removeAttribute('aria-busy'); }
 });
 
 // Model status is shown truthfully; the rules + review flow never waits for the model.
@@ -96,8 +98,9 @@ async function refreshModelState(attempt = 0) {
   try {
     const s = await (await fetch('/model-status')).json();
     $('model-state').textContent = 'Local model (' + s.model_id + '): ' + (MODEL_TEXT[s.state] || s.state);
+    $('model-state').dataset.state = String(s.state); // presentation only: status dot colour
     if ((s.state === 'loading' || s.state === 'not_loaded') && attempt < 60) setTimeout(() => refreshModelState(attempt + 1), 3000);
-  } catch (e) { $('model-state').textContent = 'Local model status unavailable.'; }
+  } catch (e) { $('model-state').textContent = 'Local model status unavailable.'; $('model-state').dataset.state = 'unavailable'; }
 }
 refreshModelState();
 $('prompt').addEventListener('select', () => { selectedRange = [$('prompt').selectionStart, $('prompt').selectionEnd]; });
@@ -115,6 +118,7 @@ $('add').addEventListener('click', () => {
 });
 $('sanitize').addEventListener('click', async () => {
   try {
+    $('sanitize').setAttribute('aria-busy', 'true'); // presentation only
     const text = $('prompt').value;
     const key = S.selectionKey(text, entities);
     const chosen = entities.filter(e => e.accepted).map(({ start, end, label, score, source }) => ({ start, end, label, score, source }));
@@ -124,6 +128,7 @@ $('sanitize').addEventListener('click', async () => {
     const merged = data.merged_overlaps ? ' ' + data.merged_overlaps + ' overlapping selection(s) merged.' : '';
     msg(data.redaction_count + ' spans redacted.' + merged + ' Inspect the output before copying.');
   } catch (e) { msg('Sanitization failed: ' + e.message); }
+  finally { $('sanitize').removeAttribute('aria-busy'); }
 });
 $('copy').addEventListener('click', async () => {
   if (!S.canCopy({ outputKey }, $('prompt').value, entities)) { invalidateOutput(); return msg('Output is out of date. Sanitize again before copying.'); }
