@@ -69,12 +69,25 @@ async function post(path, payload) {
 
 $('analyze').addEventListener('click', async () => {
   try {
-    const data = await post('/analyze', { text: $('prompt').value });
+    const mode = $('mode').value;
+    const data = await post('/analyze', mode === 'auto' ? { text: $('prompt').value } : { text: $('prompt').value, mode });
     entities = data.entities.map(e => ({ ...e, accepted: true }));
     invalidateOutput('No sanitized output yet.'); render();
-    msg('Detection complete (engine: ' + data.engine + '). Review results: automatic recognition can miss personal data.');
+    msg('Engine used: ' + data.engine_used + '. ' + (data.warnings || []).join(' '));
   } catch (e) { msg('Detection failed: ' + e.message); }
 });
+
+// Model status is shown truthfully; the rules + review flow never waits for the model.
+const MODEL_TEXT = { ready: 'ready (offline, CPU)', loading: 'loading…', not_loaded: 'loading…',
+  not_installed: 'not installed — rules-only mode', error: 'failed to load — rules-only mode' };
+async function refreshModelState(attempt = 0) {
+  try {
+    const s = await (await fetch('/model-status')).json();
+    $('model-state').textContent = 'Local model (' + s.model_id + '): ' + (MODEL_TEXT[s.state] || s.state);
+    if ((s.state === 'loading' || s.state === 'not_loaded') && attempt < 60) setTimeout(() => refreshModelState(attempt + 1), 3000);
+  } catch (e) { $('model-state').textContent = 'Local model status unavailable.'; }
+}
+refreshModelState();
 $('prompt').addEventListener('select', () => { selectedRange = [$('prompt').selectionStart, $('prompt').selectionEnd]; });
 $('prompt').addEventListener('input', () => { entities = []; selectedRange = null; invalidateOutput('Text changed. Run detection again.'); render(); });
 

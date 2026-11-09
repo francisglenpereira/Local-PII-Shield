@@ -58,6 +58,7 @@ class GlinerAdapter:
         self.window_words, self.overlap_words = window_words, overlap_words
         self._predict = predictor            # callable(text, labels, threshold) -> list[dict]
         self._lock = threading.Lock()
+        self._infer_lock = threading.Lock()
         self._state = 'ready' if predictor else ('not_installed' if not self._installed() else 'not_loaded')
         self.error_code: str | None = None
         self.last_offset_rejections = 0
@@ -104,7 +105,8 @@ class GlinerAdapter:
         for ws, we in windows(text, self.window_words, self.overlap_words):
             chunk = text[ws:we]
             try:
-                raw = self._predict(chunk, list(LABEL_PROMPTS), self.threshold)
+                with self._infer_lock:  # torch modules are not guaranteed thread-safe
+                    raw = self._predict(chunk, list(LABEL_PROMPTS), self.threshold)
             except Exception as exc:  # noqa: BLE001
                 raise ModelUnavailable(f'inference failed: {type(exc).__name__}') from None
             for r in raw:

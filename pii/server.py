@@ -9,13 +9,21 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import math
 from pathlib import Path
+import threading
+import sys
 from .core import Entity, LABELS, MAX_CHARS, rules_detect, sanitize
+from .gliner_adapter import GlinerAdapter, ModelUnavailable, MODEL_DIR
+from .hybrid import hybrid_merge
 
 ROOT = Path(__file__).resolve().parent.parent
 MAX_BODY_BYTES = 60_000
 MAX_ENTITIES = 1_000
 ENTITY_KEYS = frozenset({'start', 'end', 'label', 'score', 'source'})
-SOURCES = frozenset({'rules', 'cue', 'manual'})
+SOURCES = frozenset({'rules', 'cue', 'manual', 'model', 'hybrid'})
+MODES = ('rules', 'ner', 'hybrid')
+REVIEW_WARNING = 'Local detection is imperfect. Verify the highlighted spans.'
+DEGRADED_WARNING = 'Local model not ready: rules-only detection used. Names and addresses are likely to be missed.'
+_NO_MODEL = GlinerAdapter(model_dir=MODEL_DIR.parent / '__not_configured__')
 STATIC = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/app.js': ('app.js', 'application/javascript; charset=utf-8'),
@@ -102,6 +110,7 @@ class Handler(BaseHTTPRequestHandler):
         if size == 0 or size > MAX_BODY_BYTES:
             raise RequestError(413, 'invalid request size')
         raw = self.rfile.read(size)  # bounded by `timeout`; TimeoutError handled by caller
+        self._body_consumed = True
         if len(raw) != size:
             raise RequestError(400, 'incomplete body')
         try:
@@ -114,11 +123,25 @@ class Handler(BaseHTTPRequestHandler):
             raise RequestError(422, 'text is invalid or too long')
         return data
 
+    def _drain_body(self):
+        """Read (and discard) a small unread request body before an early error reply, so the
+        client is not reset mid-send (Windows WSAECONNABORTED). Oversized bodies are not read."""
+        if self.command != 'POST' or getattr(self, '_body_consumed', False):
+            return
+        self._body_consumed = True
+        length = (self.headers.get('Content-Length') or '').strip()
+        if length.isdigit() and 0 < int(length) <= MAX_BODY_BYTES and not self.headers.get('Transfer-Encoding'):
+            try:
+                self.rfile.read(int(length))
+            except OSError:
+                pass
+
     def _guarded(self, handler):
         try:
             self._check_host()
             handler()
         except RequestError as e:
+            self._drain_body()
             self._send(e.status, {'error': e.message})
         except (TimeoutError, ConnectionError):
             self.close_connection = True  # client stalled or vanished; nothing to answer
@@ -135,11 +158,39 @@ class Handler(BaseHTTPRequestHandler):
 
     def _get(self):
         if self.path == '/health':
-            return self._send(200, {'status': 'ok', 'engine': 'rules', 'local_only': True})
+            ready = self._adapter().state == 'ready'
+            return self._send(200, {'status': 'ok', 'local_only': True, 'engine': 'hybrid' if ready else 'rules',
+                                    'model_ready': ready})
+        if self.path == '/model-status':
+            return self._send(200, self._adapter().status())
         if self.path in STATIC:
             name, ctype = STATIC[self.path]
             return self._send(200, (ROOT / 'web' / name).read_bytes(), content_type=ctype)
         return self._send(404, {'error': 'not found'})
+
+    def _adapter(self) -> GlinerAdapter:
+        return getattr(self.server, 'adapter', None) or _NO_MODEL
+
+    def _analyze(self, text: str, mode):
+        """Plan §9.3: engine_used is always the engine actually run; never silently 'hybrid'."""
+        if mode != 'auto' and mode not in MODES:
+            raise RequestError(422, 'invalid request')
+        adapter = self._adapter()
+        warnings = [REVIEW_WARNING]
+        if mode == 'auto':
+            mode = 'hybrid' if adapter.state == 'ready' else 'rules'
+            if mode == 'rules':
+                warnings.append(DEGRADED_WARNING)
+        rules = rules_detect(text) if mode in ('rules', 'hybrid') else []
+        model = []
+        if mode in ('ner', 'hybrid'):
+            try:
+                model = adapter.predict(text)
+            except ModelUnavailable:
+                raise RequestError(503, 'model not available; use mode "rules"') from None
+        entities = rules if mode == 'rules' else model if mode == 'ner' else hybrid_merge(text, rules, model)
+        return self._send(200, {'entities': [e.to_dict() for e in entities], 'engine_used': mode, 'engine': mode,
+                                'review_required': True, 'model_state': adapter.state, 'warnings': warnings})
 
     def _post(self):
         if self.path not in ('/analyze', '/sanitize'):
@@ -148,8 +199,7 @@ class Handler(BaseHTTPRequestHandler):
         data = self._read_json_body()
         text = data['text']
         if self.path == '/analyze':
-            entities = rules_detect(text)
-            return self._send(200, {'entities': [e.to_dict() for e in entities], 'engine': 'rules', 'review_required': True})
+            return self._analyze(text, data.get('mode', 'auto'))
         entities = _parse_entities(data.get('entities', []))
         # Explicitly reviewed spans only; no re-detection and no automatic priority
         # override of manual choices. Overlaps are unioned (see core.resolve_reviewed).
@@ -160,14 +210,21 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     server = ThreadingHTTPServer(('127.0.0.1', 8765), Handler)
+    server.adapter = GlinerAdapter()
+    if '--rules-only' in sys.argv:
+        server.adapter = _NO_MODEL
+    elif server.adapter.state == 'not_loaded':
+        # Background load: the rules + review UI is usable immediately (plan §6.3 #10).
+        threading.Thread(target=server.adapter.load, daemon=True).start()
     print('Local PII proof of concept: http://127.0.0.1:8765')
-    print('Offline rules engine only. Do not enter real personal data.')
+    print(f'Local model: {server.adapter.state}. Do not enter real personal data.')
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+
 
 if __name__ == '__main__':
     main()

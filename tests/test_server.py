@@ -214,6 +214,94 @@ class TestRequestValidation(ServerTestCase):
         self.assertEqual(json.loads(payload)['sanitized'], '[PII_PERSON_1]@example.invalid')
 
 
+def _fake_predictor(text, labels, threshold):
+    out = []
+    for value, label in [('रवि कुमार', 'person'), ('Sita Rao', 'person')]:
+        i = text.find(value)
+        if i >= 0:
+            out.append({'start': i, 'end': i + len(value), 'text': value, 'label': label, 'score': 0.9})
+    return out
+
+
+class TestEngineModes(ServerTestCase):
+    """Plan §9.3: mode rules|ner|hybrid; engine_used is truthful; degraded mode is explicit."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pii.gliner_adapter import GlinerAdapter
+        super().setUpClass()
+        cls.server.adapter = GlinerAdapter(predictor=_fake_predictor)
+
+    TEXT = 'रवि कुमार ka email ' + SECRET + ' hai. Mera naam Sita Rao hai.'
+
+    def analyze(self, body):
+        status, _, payload = self.request('POST', '/analyze', body)
+        return status, json.loads(payload)
+
+    def test_default_is_hybrid_when_model_ready(self):
+        status, data = self.analyze({'text': self.TEXT})
+        self.assertEqual((status, data['engine_used'], data['engine']), (200, 'hybrid', 'hybrid'))
+        labels = {(e['label'], self.TEXT[e['start']:e['end']], e['source']) for e in data['entities']}
+        self.assertIn(('PERSON', 'रवि कुमार', 'model'), labels)       # model-only find
+        self.assertIn(('PERSON', 'Sita Rao', 'hybrid'), labels)        # cue + model agree
+        self.assertIn(('EMAIL', SECRET, 'rules'), labels)
+
+    def test_explicit_modes(self):
+        status, data = self.analyze({'text': self.TEXT, 'mode': 'rules'})
+        self.assertEqual(data['engine_used'], 'rules')
+        self.assertTrue(all(e['source'] in ('rules', 'cue') for e in data['entities']))
+        status, data = self.analyze({'text': self.TEXT, 'mode': 'ner'})
+        self.assertEqual(data['engine_used'], 'ner')
+        self.assertTrue(data['entities'] and all(e['source'] == 'model' for e in data['entities']))
+
+    def test_invalid_mode_rejected(self):
+        for mode in ['gpt', '', 5, None]:
+            with self.subTest(mode=mode):
+                status, _, payload = self.request('POST', '/analyze', {'text': SECRET, 'mode': mode})
+                self.assertEqual(status, 422)
+                self.assertNotIn(SECRET, payload)
+
+    def test_model_status_endpoint(self):
+        status, _, payload = self.request('GET', '/model-status')
+        data = json.loads(payload)
+        self.assertEqual((status, data['state'], data['model_id'], data['device']),
+                         (200, 'ready', 'urchade/gliner_multi-v2.1', 'cpu'))
+        self.assertNotIn('models', payload.replace('model_', ''))  # no local paths
+
+    def test_reviewed_model_and_hybrid_sources_accepted_by_sanitize(self):
+        for source in ('model', 'hybrid'):
+            body = {'text': SECRET, 'entities': [{**VALID_ENTITY, 'source': source}]}
+            self.assertEqual(self.request('POST', '/sanitize', body)[0], 200)
+
+
+class TestDegradedMode(ServerTestCase):
+    """Plan §6.3 #10: never block the rules + review UI because the model cannot load."""
+
+    @classmethod
+    def setUpClass(cls):
+        from pii.gliner_adapter import GlinerAdapter, MODEL_DIR
+        super().setUpClass()
+        cls.server.adapter = GlinerAdapter(model_dir=MODEL_DIR.parent / 'missing-model')
+
+    def test_default_falls_back_to_rules_with_warning(self):
+        status, _, payload = self.request('POST', '/analyze', {'text': 'Mail ' + SECRET})
+        data = json.loads(payload)
+        self.assertEqual((status, data['engine_used']), (200, 'rules'))
+        self.assertTrue(any('rules-only' in w for w in data['warnings']))
+
+    def test_explicit_model_modes_return_503_without_echo(self):
+        for mode in ('ner', 'hybrid'):
+            with self.subTest(mode=mode):
+                status, _, payload = self.request('POST', '/analyze', {'text': SECRET, 'mode': mode})
+                self.assertEqual(status, 503)
+                self.assertNotIn(SECRET, payload)
+
+    def test_health_reports_model_not_ready(self):
+        data = json.loads(self.request('GET', '/health')[2])
+        self.assertEqual((data['model_ready'], data['engine']), (False, 'rules'))
+        self.assertEqual(json.loads(self.request('GET', '/model-status')[2])['state'], 'not_installed')
+
+
 class TestSecurityHeaders(ServerTestCase):
     def test_headers_on_success_and_error_responses(self):
         for path, headers in [('/', {}), ('/nope', {}), ('/', {'Host': 'evil.example'})]:
