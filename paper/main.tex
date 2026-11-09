@@ -8,6 +8,7 @@
 \usepackage{cite}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
+\usepackage{ragged2e}
 \usepackage{booktabs}
 \usepackage{url}
 \usepackage{tikz}
@@ -20,19 +21,28 @@
 
 \title{Local-First Hybrid Detection and Human-Reviewed Sanitization of Personal Data in English, Hindi and Code-Mixed AI Prompts}
 
-\author{\IEEEauthorblockN{[Author Name -- EDIT]}
-\IEEEauthorblockA{\textit{[Department -- EDIT]} \\
-\textit{[Institution -- EDIT]}\\
-[City, Country -- EDIT] \\
-[email -- EDIT]}
+\author{
+\IEEEauthorblockN{Francis Glen Pereira}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Vidyavardhaka College of Engineering} \\
+P.B. No. 206, Kannada Sahithya Parishath Rd, \\
+III Stage, Gokulam, Mysuru, Karnataka 57001, India}
 \and
-\IEEEauthorblockN{[Advisor / Co-author -- EDIT or remove]}
-\IEEEauthorblockA{\textit{[Department -- EDIT]} \\
-\textit{[Institution -- EDIT]}\\
-[City, Country -- EDIT] \\
-[email -- EDIT]}}
+\IEEEauthorblockN{Karthik Upadri C P}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Vidyavardhaka College of Engineering} \\
+P.B. No. 206, Kannada Sahithya Parishath Rd, \\
+III Stage, Gokulam, Mysuru, Karnataka 57001, India}
+\and
+\IEEEauthorblockN{J Hemanth}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Vidyavardhaka College of Engineering} \\
+P.B. No. 206, Kannada Sahithya Parishath Rd, \\
+III Stage, Gokulam, Mysuru, Karnataka 57001, India}
+}
 
 \maketitle
+\justifying
 
 \begin{abstract}
 Users routinely paste names, phone numbers and identity numbers into prompts for hosted AI assistants. We describe Local PII Shield, a tool that runs entirely on the user's computer, proposes personal-data spans in English, Devanagari Hindi, Romanized Hindi (Hinglish) and mixed-script prompts, asks the user to confirm or correct them, and only then replaces the accepted spans with placeholders. Detection combines context-aware rules with a multilingual GLiNER model executed offline on a CPU, joined by a deterministic precedence policy. We evaluate naive regular expressions, the rules, the model, the hybrid and a cue-free ablation on a synthetic benchmark split by template family (\NTest{} test prompts, \NTestFam{} families), with a pre-registered protocol and family-clustered bootstrap intervals; Presidio is added afterwards as a comparator. The hybrid reaches an exact-span F1 of \BfourFone\% and leaves \BfourLeak\% of gold entities uncovered, against \BtwoLeak\% for rules alone (paired 95\% interval of the reduction: \DiffLeakFourTwoLo--\DiffLeakFourTwoHi{} points). The gain is not free: the hybrid flags something in \BfourFR\% of prompts that contain no personal data, the model finds few Devanagari names, and no method recovers complete addresses. The results come from templated synthetic text only and do not show protection on real prompts; the tool is a review aid, not a privacy guarantee.
