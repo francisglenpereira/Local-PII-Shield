@@ -85,7 +85,8 @@ def _has_context(text: str, start: int, cues: tuple[str, ...], radius: int = 45)
     return pattern.search(text, max(0, start - radius), start) is not None
 
 
-def rules_detect(text: str) -> list[Entity]:
+def rules_detect(text: str, use_context: bool = True) -> list[Entity]:
+    """Rule proposals. use_context=False is the A1 ablation: no cue checks, no cue-PERSON."""
     if not isinstance(text, str):
         raise ValueError('text must be a string')
     if len(text) > MAX_CHARS:
@@ -98,15 +99,15 @@ def rules_detect(text: str) -> list[Entity]:
         # Non-contextual format match; intentionally imperfect, reviewed in UI.
         found.append(Entity(m.start(), m.end(), 'PHONE', 0.92, 'rules'))
     for m in PIN.finditer(normalized):
-        if _has_context(text, m.start(), PIN_CONTEXT):
+        if not use_context or _has_context(text, m.start(), PIN_CONTEXT):
             found.append(Entity(m.start(), m.end(), 'POSTAL_CODE', 0.90, 'rules'))
     for m in ID.finditer(normalized):
-        if _has_context(text, m.start(), ID_CONTEXT):
+        if not use_context or _has_context(text, m.start(), ID_CONTEXT):
             found.append(Entity(m.start(), m.end(), 'ID_LIKE', 0.80, 'rules'))
     for m in PAN.finditer(text):
-        if _has_context(text, m.start(), ID_CONTEXT):
+        if not use_context or _has_context(text, m.start(), ID_CONTEXT):
             found.append(Entity(m.start(), m.end(), 'ID_LIKE', 0.80, 'rules'))
-    for m in PERSON_CUES.finditer(text):
+    for m in (PERSON_CUES.finditer(text) if use_context else ()):
         span = _person_span(text, m.start(1), m.end(1))
         if span:
             found.append(Entity(span[0], span[1], 'PERSON', 0.65, 'cue'))
