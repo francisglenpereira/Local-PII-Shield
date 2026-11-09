@@ -50,3 +50,13 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Kannada check:** scan of all tracked files for code points U+0C80–U+0CFF → none.
 - **Limitations:** EMAIL is still a format heuristic (no RFC compliance, ASCII-only domains); defects 3–9 above remain open.
 - **Next:** M2 — PERSON boundary over-capture (`hai`, `है`, danda, lowercase run-on), test-first.
+
+---
+
+## 2026-11-09 — M2: PERSON cue boundaries (W03/W09)
+- **Status:** **Implemented + Executed**. Env: `.venv` Python 3.12.4 (stdlib only, no packages).
+- **Files:** `pii/core.py` (PERSON regex + `_person_span` trimming), `tests/test_person.py` (new, 5 methods / 25 subtests).
+- **Change:** cue matching is case-insensitive only inside the cue (previously `(?i)` also made the name pattern match lowercase run-on words); optional honorific skipped (`Dr.`, `Shri`, `श्री` ...); Devanagari name tokens exclude danda, Devanagari digits and U+0970 but keep matras/virama/ZWJ/ZWNJ; candidate trimmed at first stop word (`hai`, `and`, `aur`, `ji`, `है`, `को`, ...) or, after a Capitalized first token, at the first lowercase Latin token. Added `mera naam hai X` / `मेरा नाम है X` cue variants.
+- **Test-first evidence:** before: `.venv\Scripts\python.exe -B -m unittest tests.test_person` → `Ran 5 tests ... FAILED (failures=17)`. After: `.venv\Scripts\python.exe -B -m unittest discover -s tests` → `Ran 22 tests ... OK`.
+- **Spot check:** plan §11.4 example `Mera naam Sita Rao hai. Email demo@example.invalid.` → PERSON `[10,18]`, EMAIL `[30,50]` (matches the plan's gold offsets). HTTP smoke unchanged and passing (server stopped cleanly).
+- **Limitations:** still cue-only (no cue → no PERSON); a capitalized non-name word after a name (e.g. a city) is still captured; stop-word list is a heuristic, not the future `ROMANIZATION_POLICY.md`.

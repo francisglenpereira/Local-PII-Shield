@@ -28,11 +28,25 @@ PHONE = re.compile(r'(?<!\w)(?:\+\s*91[\s-]?)?[6-9][\s-]?(?:\d[\s-]?){9}(?!\w)',
 PIN = re.compile(r'(?<!\w)[1-9]\d{5}(?!\w)', re.UNICODE)
 ID = re.compile(r'(?<!\w)(?:\d[ -]?){11}\d(?!\w)', re.UNICODE)
 # Explicit cue phrases: high-precision PERSON recognition, not general NER.
+# Devanagari letters/marks + ZWNJ/ZWJ; excludes danda (U+0964/5), digits and U+0970.
+_DEV = '\u0900-\u0963\u0971-\u097F\u200C\u200D'
+_HONORIFIC = r'(?:(?:Mr|Mrs|Ms|Dr|Shri|Smt|Kumari)\.?[ \t]+|(?:श्रीमती|श्री|डॉ\.?|कुमारी)[ \t]+)?'
+# Cue (case-insensitive only inside the cue) -> optional honorific -> up to 4 candidate
+# tokens on one line. _person_span() then trims at the first non-name word.
 PERSON_CUES = re.compile(
-    r'(?i)(?:\bmy\s+name\s+is\s+|\bmera\s+naam\s+|\bmera\s+nam\s+|'
-    r'\bname\s*[:=]\s*|मेरा\s+नाम\s+|मेरा\s+नाम\s+है\s*|नाम\s*[:：]\s*)'
-    r'([A-Za-z][A-Za-z]*(?:\s+[A-Z][a-z]+){0,2}|[\u0900-\u097F]+(?:\s+[\u0900-\u097F]+){0,2})'
+    r'(?:(?i:\bmy\s+name\s+is|\bmera\s+naa?m(?:\s+hai)?)\s+|(?i:\bname)\s*[:=]\s*|'
+    r'मेरा\s+नाम(?:\s+है)?\s+|नाम\s*[:：]\s*)' + _HONORIFIC +
+    r'([A-Za-z]+(?:[ \t]+[A-Za-z]+){0,3}|[' + _DEV + r']+(?:[ \t]+[' + _DEV + r']+){0,3})'
 )
+_NAME_TOKEN = re.compile(r'[A-Za-z]+|[' + _DEV + r']+')
+# Words that end a cue-introduced name (copulas, postpositions, connectors, honorific -ji).
+_NAME_STOP = frozenset({
+    'hai', 'hain', 'hoon', 'hun', 'hu', 'tha', 'thi', 'aur', 'and', 'or', 'but', 'is', 'am',
+    'was', 'from', 'the', 'here', 'please', 'my', 'mera', 'meri', 'naam', 'nam', 'ji', 'ko',
+    'ne', 'ka', 'ki', 'ke', 'se', 'me', 'mein', 'main', 'i',
+    'है', 'हैं', 'हूँ', 'हूं', 'था', 'थी', 'और', 'का', 'की', 'के', 'को', 'ने', 'से', 'में',
+    'जी', 'मेरा', 'मेरी', 'नाम',
+})
 PHONE_CONTEXT = ('phone', 'mobile', 'contact', 'number', 'call', 'mob', 'फोन', 'मोबाइल', 'नंबर', 'number', 'phone no')
 PIN_CONTEXT = ('pin', 'pincode', 'postal', 'zip', 'पिन', 'पिनकोड', 'postcode')
 ID_CONTEXT = ('aadhaar', 'aadhar', 'आधार', 'identity', 'id no', 'id number')
@@ -73,11 +87,32 @@ def rules_detect(text: str) -> list[Entity]:
         if _has_context(text, m.start(), ID_CONTEXT):
             found.append(Entity(m.start(), m.end(), 'ID_LIKE', 0.80, 'rules'))
     for m in PERSON_CUES.finditer(text):
-        name = m.group(1)
-        # Exclude obvious connectors accidentally consumed by the cue-based heuristic.
-        if name.lower() not in {'hai', 'is', 'my', 'mera', 'please', 'hai please'}:
-            found.append(Entity(m.start(1), m.end(1), 'PERSON', 0.65, 'cue'))
+        span = _person_span(text, m.start(1), m.end(1))
+        if span:
+            found.append(Entity(span[0], span[1], 'PERSON', 0.65, 'cue'))
     return reconcile(text, found)
+
+
+def _person_span(text: str, start: int, end: int) -> tuple[int, int] | None:
+    """Trim a cue-captured candidate to the name tokens (offsets into original text).
+
+    Stops at the first stop word; after a Capitalized first token, also stops at the
+    first lowercase Latin token ("Ravi but" -> "Ravi"). Heuristic, reviewed in the UI.
+    """
+    first = last = None
+    capitalized = None
+    for t in _NAME_TOKEN.finditer(text, start, end):
+        word = t.group()
+        if word.lower() in _NAME_STOP:
+            break
+        if capitalized is None:
+            capitalized = word[0].isupper()
+        elif capitalized and word.isascii() and not word[0].isupper():
+            break
+        if first is None:
+            first = t.start()
+        last = t.end()
+    return (first, last) if first is not None else None
 
 
 def reconcile(text: str, entities: list[Entity]) -> list[Entity]:
