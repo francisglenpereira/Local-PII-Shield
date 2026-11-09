@@ -108,3 +108,26 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **After:** `.venv\Scripts\python.exe -B -m unittest discover -s tests` → `Ran 64 tests in 7.878s OK`; `node --test "tests/js/*.test.js"` → `tests 8, pass 8, fail 0`.
 - **Browser re-check (fictional default prompt):** detect → sanitize → Copy enabled under the hardened server; CSP header served as above. Server stopped; port 8765 not listening.
 - **Residual risks:** stdlib `http.server` is not a production server; local malware or browser extensions are out of scope; 501 responses from the stdlib use its default HTML error page (no user data); `Origin`-less non-browser clients on the same machine are allowed by design (needed for local tools/tests).
+
+---
+
+## 2026-11-09 — W01 license audit (commit 8807471)
+- **Status:** **Reviewed** (agent, from HF Hub API + PyPI JSON metadata); owner/advisor sign-off pending. See `docs/LICENSE_AUDIT.md`.
+- Pinned `urchade/gliner_multi-v2.1@443d26d6` (Apache-2.0; safetensors SHA-256 recorded), base encoder `microsoft/mdeberta-v3-base@a0484667` (MIT), gliner 0.2.30 / torch 2.15.0 / transformers 5.22.2 (OSI). Presidio stack audited (MIT/Apache), not installed.
+
+## 2026-11-09 — W10 annotation guide + romanization policy v1.0 (commit 8b6e268)
+- **Status:** **Designed** (not yet frozen by a dataset generator). Files: `docs/ANNOTATION_GUIDE.md`, `docs/ROMANIZATION_POLICY.md`. Schema example offsets verified programmatically ([10,18], [30,50]).
+- Devanagari labels are declared `generator_validated`, not human-verified (D12).
+
+## 2026-11-09 — W04 GLiNER CPU feasibility (offline, 1 laptop)
+- **Status:** **Executed + Measured** (feasibility only; **no accuracy claim**). Not integrated into the app/API.
+- **Files:** `research/gliner_cpu_feasibility.py` (new), `requirements-w04.txt` (direct pins), `requirements-w04.lock.txt` (39 resolved), `docs/LICENSE_AUDIT.md` §4–6, `docs/DECISIONS.md` (D21–D22). Model files in git-ignored `models/`; raw JSON in git-ignored `results/w04/gliner_cpu_20261109T033659+0000.json`.
+- **Resources before run:** RAM 15.3 GB total / ~3.0–3.5 GB free (other apps open); C: 458.5 GB free; Ryzen 7 7840HS, 16 logical CPUs.
+- **Commands:**
+  - `.\.venv\Scripts\python.exe -m pip install --no-cache-dir --only-binary=:all: -r requirements-w04.txt` → success (torch `2.15.0+cpu`, 126.7 MB wheel).
+  - `... research\gliner_cpu_feasibility.py download` → ~110 s; only `gliner_config.json` + `model.safetensors` (1,155,830,112 B, **SHA-256 verified**) + pinned tokenizer/config files.
+  - `... research\gliner_cpu_feasibility.py bench` → `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, telemetry disabled, **Python sockets blocked**; batch 1, threshold 0.5, 3 warm-up, 10 iterations × 8 fictional prompts (2 per slice S1–S4), torch threads 8, CUDA unused.
+- **Results (this laptop, CPU):** import 11.66 s; model load 8.18 s; first inference 0.476 s; warm latency n=80: **p50 171.5 ms, p95 214.3 ms, mean 179.2 ms, max 267.6 ms**; per-prompt p50 157–209 ms (S2 Devanagari prompts slowest). Memory (process working set): after load 2,370 MB, **peak 3,473 MB**, end 1,704 MB. Offset check `text[start:end]==entity text`: **0 mismatches**.
+- **Failures fixed on the way (evidence-driven, one retry each):** (1) tokenizer load failed — `protobuf` missing for SentencePiece extraction → pinned `protobuf==7.36.2` (BSD-3-Clause) + placed pinned encoder `config.json` with the tokenizer; (2) offline encoder `AutoConfig` lookup by hub name → cache pinned `config.json` via `main` and assert it resolves to `a0484667`. A transformers "incorrect regex pattern" warning was checked: tokenizer output identical to raw SentencePiece on 4/4 test strings.
+- **Qualitative only (8 demo prompts, not a benchmark):** English/Hinglish names found; Devanagari names missed; emails truncated at `.invalid`; a 10-digit phone labelled POSTAL_CODE and a 12-digit Aadhaar-style ID labelled PHONE. Motivates B4 hybrid evaluation; proves nothing about accuracy.
+- **Limitations:** single run, one machine, background apps active; working-set memory ≠ total commit; tokenizer-length/windowing (plan §8.5) not yet tested; C1 (Intel MKL/OpenMP in Windows torch) open.

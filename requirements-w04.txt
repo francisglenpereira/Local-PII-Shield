@@ -1,0 +1,10 @@
+# W04 GLiNER CPU feasibility — direct pins (licenses: docs/LICENSE_AUDIT.md).
+# Install into the project .venv only:
+#   .\.venv\Scripts\python.exe -m pip install --no-cache-dir -r requirements-w04.txt
+# Full resolved set is recorded in requirements-w04.lock.txt (pip freeze after install).
+# PyPI Windows torch wheels are CPU-only; no CUDA packages are requested.
+gliner==0.2.30
+torch==2.15.0
+transformers==5.22.2
+# Needed by transformers to read the SentencePiece spm.model of mdeberta-v3 (BSD-3-Clause).
+protobuf==7.36.2

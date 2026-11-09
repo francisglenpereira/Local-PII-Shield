@@ -42,17 +42,26 @@ URLs: https://huggingface.co/urchade/gliner_multi-v2.1 · https://huggingface.co
 
 Verdict: **license-compatible**; install and spaCy model choice deferred to W07.
 
-## 4. Post-install verification (actual `.venv`)
-_Filled in by W04 from `importlib.metadata` of the installed environment._
+## 4. Post-install verification (actual `.venv`, 2026-11-09)
+
+- Installed with `pip install --no-cache-dir --only-binary=:all: -r requirements-w04.txt` into the project `.venv` only; full resolved set in `requirements-w04.lock.txt` (39 packages incl. pip/setuptools).
+- **Added during W04:** `protobuf==7.36.2` — **BSD-3-Clause** (PyPI); required by `transformers` to read the SentencePiece `spm.model`.
+- License metadata (`importlib.metadata`: License-Expression, else classifiers) of every installed distribution: all report OSI licenses — Apache-2.0, MIT, BSD-2/3-Clause, ISC, PSF-2.0, MPL-2.0 (tqdm, with MIT), CNRI-Python (regex, with Apache-2.0), 0BSD/Zlib/CC0 (numpy components). **No UNKNOWN, proprietary or non-commercial package license.**
+- Notable transitive packages: `hf-xet` 1.8.0 (Apache-2.0, Hub download backend), `httpx2`/`httpcore2` (BSD-3-Clause), `rich`/`typer` (MIT), `sympy`/`networkx`/`mpmath` (BSD).
+- `torch` = `2.15.0+cpu`; `torch.cuda.is_available()` False; build flags `USE_CUDA=0`.
+- **C1 confirmed:** `torch.__config__.show()` reports `BLAS_INFO=mkl, LAPACK_INFO=mkl, USE_MKL=ON`, and `torch/lib` contains `libiomp5md.dll` / `libiompstubs5md.dll` (Intel OpenMP). oneDNN ("MKL-DNN") itself is Apache-2.0.
+- **C3 closed:** the project-local HF cache contains only `microsoft/mdeberta-v3-base` `config.json` at the pinned revision; no encoder weights and no `pytorch_model.bin` were downloaded.
 
 ## 5. Concerns
 
 | ID | Concern | Status / mitigation |
 |---|---|---|
-| C1 | Windows PyTorch wheels have historically bundled Intel runtime libraries (MKL / OpenMP) whose licenses are free-to-redistribute but not OSI open source. Torch's own PyPI expression lists only OSI licenses. | **OPEN** — inspect `torch/lib` after install (§4). If present, record for advisor; the Linux setup (plan §4: "all commands must also work on Linux") is the fully-OSS path. Not a paid or cloud dependency. |
+| C1 | The PyPI Windows `torch` wheel is built with Intel MKL (statically linked BLAS/LAPACK) and ships the Intel OpenMP runtime (`libiomp5md.dll`). These Intel components are free to use and redistribute but are **not OSI-licensed** (exact Intel license text not re-verified here). Torch's own PyPI expression lists only OSI licenses. | **OPEN — owner/advisor decision D21.** Not paid, not cloud, not telemetry. Options: (a) accept as part of the standard upstream PyTorch distribution and disclose; (b) fully-OSS build (e.g. an OpenBLAS-based PyTorch, after its own audit); (c) run inference via ONNX Runtime (MIT) if it meets latency. W04 measurements used option (a) for feasibility only. |
 | C2 | `huggingface_hub` sends anonymous usage telemetry by default and may resolve the model online. | **MITIGATED** in W04 scripts: `HF_HUB_DISABLE_TELEMETRY=1`; after download, load from local snapshot with `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`. |
-| C3 | GLiNER may fetch base-encoder (`microsoft/mdeberta-v3-base`) config/tokenizer files; it must not need the encoder's separate ~1 GB weights. | **CHECK** in W04 by listing the local cache. |
+| C3 | GLiNER may fetch base-encoder (`microsoft/mdeberta-v3-base`) config/tokenizer files; it must not need the encoder's separate ~1 GB weights. | **CLOSED** (§4): only pinned `config.json`, `tokenizer_config.json`, `spm.model` fetched. Note: `GLiNER.from_pretrained(<hub id>)` would download the *whole* repo incl. pickle `pytorch_model.bin`; the W04 script avoids this by pre-downloading only allowed files. |
 | C4 | Package versions above are very recent (released Oct–Nov 2026). | Pinned exactly in `requirements-w04.txt`; re-run audit on upgrade. |
 
 ## 6. Verdict
-**W01 PASS (pre-install):** the approved checkpoint, its base encoder and all direct required packages carry OSI-approved licenses (Apache-2.0 / MIT / BSD family / MPL-2.0). No paid, gated or non-commercial component is required. C1 remains open pending post-install inspection.
+**W01 PASS (pre-install):** the approved checkpoint, its base encoder and all direct required packages carry OSI-approved licenses (Apache-2.0 / MIT / BSD family / MPL-2.0). No paid, gated or non-commercial component is required.
+
+**Post-install (W04):** all 39 installed Python distributions report OSI licenses. **One open item:** C1 — Intel MKL/OpenMP runtimes bundled inside the Windows PyTorch wheel (free, non-OSI). Decision D21 pending; does not involve payment, cloud or telemetry.
