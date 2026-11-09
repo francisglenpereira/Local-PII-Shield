@@ -1,35 +1,45 @@
-# Local PII Shield — Starter project, **not the completed final system**
+# Local PII Shield — local-first PII review & sanitization (research prototype)
 
-**START HERE:** `docs/FINAL_MASTER_PLAN.md`. This standalone document governs all implementation and research decisions.
+Detects candidate personal data in English, Hindi (Devanagari), Hinglish and mixed-script AI prompts **on your own machine**, lets you review/correct every span, and produces a sanitized prompt. Rules + an offline GLiNER model (hybrid). **Not a privacy guarantee** — always review the output.
 
-This bundle includes the original small rules-only Python HTTP POC (with public demo
-text and tests cleaned of hard-coded plausible phone numbers and Kannada-specific
-content), a local unittest + Node test suite (see docs/STATUS.md for current counts), an AGENTS.md handoff, initial decisions and status.
+Authoritative plan: `docs/FINAL_MASTER_PLAN.md`. Current evidence: `docs/STATUS.md`. Decisions: `docs/DECISIONS.md`.
 
-## Run the existing rules-only POC now
+## 1. Setup (Windows PowerShell; Linux: same commands with `python3.12` / `.venv/bin/python`)
 
 ```powershell
-py -3.12 -m venv .venv                                   # once; project-local, no packages needed yet
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v   # Python tests
-node --test "tests/js/*.test.js"                           # UI helper tests (Node built-in runner)
-.\.venv\Scripts\python.exe -m pii.server                    # then open http://127.0.0.1:8765
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --no-cache-dir --only-binary=:all: -r requirements-w04.txt   # CPU-only; see docs/LICENSE_AUDIT.md
+.\.venv\Scripts\python.exe research\gliner_cpu_feasibility.py download   # one-time ~1.2 GB, pinned revision, SHA-256 checked
 ```
 
-Open `http://127.0.0.1:8765` in Firefox or Chromium. The backend binds to `127.0.0.1`.
-Python 3.11 is the agreed target for the **future** stack; this legacy POC uses only
-standard Python libraries. No model weights are included and no model inference happens.
+The app also works **without** the model download (rules-only, with a visible warning).
 
-## Critical missing components
+## 2. Run the app
 
-- GLiNER multilingual v2.1 download/inference/offset mapping and hybrid reconciler
-- Presidio comparator, FastAPI v1 API, React review UI
-- 3,000-record synthetic dataset, 300 blind challenge, split manifests, benchmark and paper
-- Machine-specific CPU measurements and advisor/venue approvals
+```powershell
+.\.venv\Scripts\python.exe -m pii.server            # http://127.0.0.1:8765 ; model loads in the background
+.\.venv\Scripts\python.exe -m pii.server --rules-only
+```
 
-## First actions
+## 3. Tests
 
-1. Run the existing tests on BOTH laptops, record exact results in `docs/STATUS.md`.
-2. Read and follow Sections 0, 15, 17 and 22 of the final plan.
-3. Confirm only unresolved decisions. No surveys, paid components or real user PII.
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+node --test "tests/js/*.test.js"
+$env:PII_RUN_MODEL_TESTS='1'; .\.venv\Scripts\python.exe -m unittest tests.test_gliner_adapter   # needs the model
+```
 
-This is a student research prototype, not guaranteed PII protection.
+## 4. Reproduce the research results (exp-v1)
+
+```powershell
+.\.venv\Scripts\python.exe research\gliner_cpu_feasibility.py bench              # offline CPU latency/memory probe
+.\.venv\Scripts\python.exe research\generate_dataset.py                          # must reproduce the SHA-256 in data/manifests/dataset_v1.json
+.\.venv\Scripts\python.exe research\run_benchmarks.py --split dev
+.\.venv\Scripts\python.exe research\run_benchmarks.py --split test
+.\.venv\Scripts\python.exe research\run_benchmarks.py --split challenge
+```
+
+Aggregate tables: `paper/tables/`. Raw predictions and generated records stay in git-ignored `results/` and `data/private_generated/` (generated phone numbers are format-valid; never publish them).
+
+## Limits
+Synthetic template data only; Devanagari labels are not human-verified; Presidio (B1) comparator not yet run; one Windows laptop; see `docs/THREAT_MODEL.md` and `docs/DATA_CARD.md`.
