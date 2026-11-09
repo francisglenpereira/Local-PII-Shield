@@ -180,3 +180,15 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Latency (per prompt, warm, CPU):** B2 p50 0.09 ms; B3/B4 p50 ~175 ms, p95 ~237 ms; model load ~20 s.
 - **Interpretation limits:** synthetic templates only; one run; one laptop; B1 Presidio not run; Devanagari not human-verified. Negative results kept: GLiNER alone is worse than rules on F1 and adds false redactions; hybrid cost is a 31% false-redaction rate on PII-free prompts.
 - Aggregate tables (no prompt text): `paper/tables/exp-v1_{dev,test,challenge}.md`; raw predictions in git-ignored `results/exp-v1/`.
+
+---
+
+## 2026-11-09 — Handoff snapshot (branch `feat/w05-hybrid`, not merged, nothing pushed)
+- **Done on this branch:** 473b093 adapter+hybrid · 16a401c server/UI modes · 4c93bbe/8f952c8 dataset v1 · 9098afd evaluation plan · 4324245 metrics/runner + data card + threat model · 3f504b2 literature matrix (2 verified rows) · 9e1e3b5 README · 0c4a3d2 exp-v1 results · b95370e POC report, manuscript v0.1, viva script, G0 checklist.
+- **Tests at last full run:** 94 Python OK (1 model test skipped unless `PII_RUN_MODEL_TESTS=1`), 8 Node OK; plus metrics (6) and dataset (7) suites added since → run full suite before merge.
+- **Remaining work, in order:**
+  1. **W07 Presidio B1** — `presidio-analyzer` 2.2.366 pins `numpy<2.5.0` but the model env has numpy 2.5.4 → use a separate isolated `.venv-presidio` (git-ignored) that writes B1 predictions to `results/exp-v1/*_predictions_B1.json`, then score with `research/metrics.py`; spaCy model license/version must be verified first. Report B1 as a **post-hoc addition** (exp-v1 plan listed B1 as not run).
+  2. W08 remaining: keyboard-only and mobile-width (Galaxy A35 optional) UI checks; optional Playwright not installed.
+  3. W14: owner reads ≥13 more papers; advisor approves framing (D11–D15, D21).
+  4. W15: choose project LICENSE (default MIT) + THIRD_PARTY_NOTICES; clean-room rerun from a fresh clone.
+- **Blocked on humans:** D10/D11 solo amendments, D12 Hindi verification, D13–D15 academic dates/venue/ethics, D21 Intel runtime license decision.

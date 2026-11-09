@@ -21,3 +21,6 @@ results/
 *.pt
 # per-user Claude Code settings (may contain local paths/permissions)
 .claude/settings.local.json
+
+# isolated Presidio baseline environment (W07)
+.venv-presidio/
