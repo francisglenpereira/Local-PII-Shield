@@ -91,23 +91,62 @@ Offline tool & -- & -- & yes (CPU, loopback only) \\
 \section{System Design}
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[font=\scriptsize, node distance=3.2mm and 3mm,
-  box/.style={draw, rounded corners=2pt, align=center, minimum height=6mm, text width=19mm, fill=gray!8},
-  arr/.style={-{Stealth[length=1.6mm]}, thick}]
-\node[box] (ui) {Browser UI\\(paste, review)};
-\node[box, right=of ui] (srv) {Local server\\127.0.0.1 only};
-\node[box, below=of srv, xshift=-11mm] (rules) {Rules B2\\(cues, digits)};
-\node[box, below=of srv, xshift=11mm] (gl) {GLiNER B3\\(CPU, windows)};
-\node[box, below=13mm of srv] (merge) {Hybrid B4\\(precedence)};
-\node[box, left=of merge] (rev) {User review\\accept/edit/add};
-\node[box, below=of rev] (san) {Sanitizer\\placeholders};
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={
+    draw,
+    rounded corners=2pt,
+    align=center,
+    minimum height=8mm,
+    text width=19mm,
+    inner sep=2pt,
+    fill=gray!8
+  },
+  arr/.style={-{Stealth[length=1.6mm]}, thick}
+]
+
+% User-facing components
+\node[box] (ui)  at (0,0)
+  {Browser UI\\(paste, review)};
+
+\node[box] (rev) at (0,-3.4)
+  {User review\\accept/edit/add};
+
+\node[box] (san) at (0,-5.2)
+  {Sanitizer\\placeholders};
+
+% Detection pipeline
+\node[box] (srv) at (5.0,0)
+  {Local server\\127.0.0.1 only};
+
+\node[box] (rules) at (3.7,-1.7)
+  {Rules B2\\(cues, digits)};
+
+\node[box] (gl) at (6.3,-1.7)
+  {GLiNER B3\\(CPU, windows)};
+
+\node[box] (merge) at (5.0,-3.4)
+  {Hybrid B4\\(precedence)};
+
+% Data flow
 \draw[arr] (ui) -- node[above]{text} (srv);
-\draw[arr] (srv) -- (rules); \draw[arr] (srv) -- (gl);
-\draw[arr] (rules) -- (merge); \draw[arr] (gl) -- (merge);
+
+\draw[arr] (srv.south) -- ++(0,-0.35) -| (rules.north);
+\draw[arr] (srv.south) -- ++(0,-0.35) -| (gl.north);
+
+\draw[arr] (rules.south) -- ++(0,-0.35) -| (merge.north);
+\draw[arr] (gl.south) -- ++(0,-0.35) -| (merge.north);
+
 \draw[arr] (merge) -- node[above]{proposals} (rev);
+
 \draw[arr] (rev) -- (san);
-\draw[arr] (san.west) -| node[pos=0.25,above]{output} (ui.south);
-\end{tikzpicture}
+
+\draw[arr] (san.west) -- ++(-0.5,0) |- (ui.west);
+
+\end{tikzpicture}%
+}
+
 \caption{Data flow. Text never leaves the machine; only reviewed spans are replaced.}
 \label{fig:arch}
 \end{figure}
@@ -272,7 +311,7 @@ The evidence supports only a narrow conclusion: on this synthetic benchmark, add
 Several limitations bound these findings. First, the data are templated and synthetic, written by the project team; real prompts are messier and more varied, so the absolute numbers should not be expected to transfer. Second, only 25 test and development families exist, which makes the intervals wide. Third, nobody on the team reads Devanagari fluently, so the Hindi and mixed-script text and labels were validated by the generator rather than by a human. Fourth, all measurements come from a single laptop and a single run. Fifth, the comparator was added after the pre-registered run and uses an English-only configuration. Finally, the Windows build of PyTorch that we used bundles Intel math libraries that are free but not released under an open-source licence; a fully open runtime remains to be tested.
 
 \section{Conclusion}
-We built and measured a local, human-in-the-loop sanitizer for English, Hindi and code-mixed prompts. Combining rules with an offline multilingual tagger reduced the share of uncovered personal data from \BtwoLeak\% to \BfourLeak\% on a family-split synthetic test set, while raising false alarms and leaving Devanagari names and addresses poorly covered. Future work should test the tool on carefully obtained, consented or public non-sensitive text, add human validation of Hindi labels, improve address handling and evaluate a fully open inference runtime. Code, generator, evaluation plan and aggregate results are available in the project repository.
+We built and measured a local, human-in-the-loop sanitizer for English, Hindi and code-mixed prompts. Combining rules with an offline multilingual tagger reduced the share of uncovered personal data from \BtwoLeak\% to \BfourLeak\% on a family-split synthetic test set, while raising false alarms and leaving Devanagari names and addresses poorly covered. Future work should test the tool on carefully obtained, consented or public non-sensitive text, add human validation of Hindi labels, improve address handling and evaluate a fully open inference runtime. Code, generator, evaluation plan and aggregate results are available from the authors on request.
 
 \section*{Acknowledgment}
 [EDIT: acknowledgments, and a disclosure of any AI-assistant use in software development and in drafting this paper, as required by the institution and venue.]
