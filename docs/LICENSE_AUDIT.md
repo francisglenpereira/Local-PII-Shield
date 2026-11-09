@@ -52,6 +52,11 @@ Verdict: **license-compatible**; install and spaCy model choice deferred to W07.
 - **C1 confirmed:** `torch.__config__.show()` reports `BLAS_INFO=mkl, LAPACK_INFO=mkl, USE_MKL=ON`, and `torch/lib` contains `libiomp5md.dll` / `libiompstubs5md.dll` (Intel OpenMP). oneDNN ("MKL-DNN") itself is Apache-2.0.
 - **C3 closed:** the project-local HF cache contains only `microsoft/mdeberta-v3-base` `config.json` at the pinned revision; no encoder weights and no `pytorch_model.bin` were downloaded.
 
+## 4b. Presidio environment (W07, separate `.venv-presidio`, 2026-11-09)
+- Installed `presidio-analyzer==2.2.366` + spaCy `en_core_web_sm` 3.8.0 (wheel from the official `explosion/spacy-models` GitHub release; model meta `license: MIT`, 12 MB, `spacy_version >=3.8.0,<3.9.0`). Lock: `requirements-presidio.lock.txt` (54 distributions, all report OSI licenses).
+- Separate venv because Presidio pins `numpy<2.5.0` while the model env uses numpy 2.5.4.
+- **C5 (note):** `en_core_web_sm` weights are MIT, but its model card lists OntoNotes 5 as a training source licensed commercially by Explosion. Used only as a research comparator, not in the app.
+
 ## 5. Concerns
 
 | ID | Concern | Status / mitigation |

@@ -192,3 +192,11 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
   3. W14: owner reads ≥13 more papers; advisor approves framing (D11–D15, D21).
   4. W15: choose project LICENSE (default MIT) + THIRD_PARTY_NOTICES; clean-room rerun from a fresh clone.
 - **Blocked on humans:** D10/D11 solo amendments, D12 Hindi verification, D13–D15 academic dates/venue/ethics, D21 Intel runtime license decision.
+
+---
+
+## 2026-11-09 — W07: Presidio B1 comparator (post-hoc, exp-v1b)
+- **Status:** **Measured** (post-hoc addition; not part of the pre-registered exp-v1 run). D23.
+- **Files:** `research/baselines/presidio_baseline.py`, `research/score_b1.py`, `requirements-presidio.lock.txt`, `paper/tables/exp-v1b_{test,challenge}.md`, docs (LICENSE_AUDIT §4b, DECISIONS D23, manuscript Table 1).
+- **Env:** isolated `.venv-presidio` (Python 3.12.4; presidio-analyzer 2.2.366; spaCy 3.8.18; en_core_web_sm 3.8.0 MIT; numpy 2.4.6) — required because Presidio pins `numpy<2.5.0`. 54 installed distributions report OSI licenses. Default supported English entities in this version: PERSON, EMAIL_ADDRESS, PHONE_NUMBER, LOCATION (India ID recognizers not enabled by default; not tuned).
+- **Results (test, 2,040):** B1 P 41.1, R 27.9, F1 33.2, entity leakage 62.9%, false redaction 51.1%, p50 9.6 ms; by slice recall/leakage S1 44.3/47.8, S2 15.1/76.9, S3 36.7/48.5, S4 15.4/78.3 (no Hindi model → coverage limitation). Paired: B4−B1 F1 +23.4 to +47.9 pts, leakage −41.2 to −15.7 pts; B2−B1 leakage −26.6 to +9.9 (inconclusive). Challenge: B1 F1 26.0, leakage 69.2%.

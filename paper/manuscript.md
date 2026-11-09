@@ -27,12 +27,13 @@ Fixed before test (`docs/EVALUATION_PLAN.md`): exact-span micro P/R/F1, relaxed 
 | Method | P | R | F1 [95% CI] | Entity leakage % [95% CI] | False redaction % | p50 ms |
 |---|---|---|---|---|---|---|
 | B0 naive | 87.0 | 38.0 | 52.9 [36.8–66.0] | 62.0 [48.5–75.9] | 25.3 | 0.03 |
+| B1 Presidio† | 41.1 | 27.9 | 33.2 | 62.9 | 51.1 | 9.6 |
 | B2 rules | 97.1 | 45.8 | 62.3 [45.5–75.9] | 54.2 [38.0–70.0] | 0.0 | 0.09 |
 | B3 GLiNER | 35.8 | 31.2 | 33.3 [23.4–44.3] | 55.8 [47.5–63.3] | 38.1 | 175 |
 | B4 hybrid | 73.0 | 65.6 | 69.1 [57.4–79.3] | 34.0 [24.0–43.7] | 31.4 | 175 |
 | A1 (B4 − cues) | 64.4 | 62.1 | 63.2 [51.9–73.8] | 37.4 [28.2–46.9] | 33.3 | 175 |
 
-Per slice, B4 entity leakage is 14.0% (S1), 55.7% (S2), 14.7% (S3), 51.5% (S4). Per class, B4 leaks 0% of EMAIL and POSTAL_CODE, 6.2% ID_LIKE, 9.4% PHONE, 50.4% PERSON and 100% ADDRESS. Challenge: B4 F1 69.7 [48.4–87.0], leakage 32.1% [7.6–56.9] (5 families; very wide intervals). B1 (Presidio) was not run in exp-v1.
+Per slice, B4 entity leakage is 14.0% (S1), 55.7% (S2), 14.7% (S3), 51.5% (S4). Per class, B4 leaks 0% of EMAIL and POSTAL_CODE, 6.2% ID_LIKE, 9.4% PHONE, 50.4% PERSON and 100% ADDRESS. Challenge: B4 F1 69.7 [48.4–87.0], leakage 32.1% [7.6–56.9] (5 families; very wide intervals). †B1 was added post hoc (exp-v1b, `paper/tables/exp-v1b_test.md`) with an untuned English spaCy configuration; Presidio has no Hindi model, so its S2/S4 recall (15.1%/15.4%) reflects a coverage limitation, not a weakness on languages it advertises. Paired B4−B1 entity leakage: −41.2 to −15.7 points.
 
 ## 8. Error analysis
 (1) Devanagari names: model recall ≈10%; rules find names only after explicit cues. (2) Addresses: the model returns street and locality fragments; under strict full-coverage leakage every address leaks. (3) Model mislabels numbers (phone→postal code, ID→phone); the hybrid's rule precedence corrects these when a rule fires. (4) Emails truncated at reserved `.invalid` TLD by the model; rules cover all emails. (5) False redactions on the 360 PII-free test prompts: B4 produced 143 false spans — 104 model ADDRESS predictions, 32 PHONE, 7 POSTAL_CODE; 91 of the 143 are plain words (e.g. place names), 52 contain digits (distractor amounts, years, order numbers).
