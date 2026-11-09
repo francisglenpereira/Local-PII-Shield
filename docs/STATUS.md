@@ -76,3 +76,18 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Test-first evidence:** `tests.test_rules_review` before → `Ran 16 tests ... FAILED (failures=14)`. `tests.test_server` (2 HTTP cases) before server fix → `FAILED (failures=2)`: manual relabel lost (`[PII_ID_LIKE_1]` instead of `[PII_PHONE_1]`) and a partial overlap **leaked `Sita`** (`aa Sita [PII_PERSON_1] bb`).
 - **After:** `.venv\Scripts\python.exe -B -m unittest discover -s tests` → `Ran 41 tests ... OK`. HTTP smoke (fictional text) passes; server stopped.
 - **Deferred (not blocked):** ADDRESS has no deterministic rule. Plan §8.3 defines it as cue + NER spans + nearby tokens, so it belongs with the GLiNER adapter (W04); until then ADDRESS is manual-only in the UI. No comprehensive ID/PAN detection is claimed.
+
+---
+
+## 2026-11-09 — M4: UI reliability (W06 partial / W08 partial)
+- **Status:** **Implemented + Executed** (unit tests + manual browser check in the Claude desktop built-in browser on this laptop). Not a full W06 (React UI not started; no Playwright).
+- **Files:** `web/spans.js` (new: pure span helpers, browser + Node), `web/app.js` (rewired), `web/index.html`, `web/style.css`, `pii/server.py` (serves `/spans.js`), `tests/js/spans.test.js` (new, Node built-in `node:test`, no packages), `tests/test_web_static.py` (new), `tests/test_server.py` (+static file test).
+- **Changes:**
+  - Stale output: any checkbox toggle, relabel, remove, add, text edit or clear invalidates the sanitized output and disables Copy; Copy re-checks `selectionKey(text, accepted spans)` before writing to the clipboard; a sanitize response is discarded if the selection changed while it was in flight.
+  - Spans shown clearly: highlighted read-only copy of the prompt (`<mark>` + text nodes; selected = solid underline, not selected = dashed + strike-through, i.e. not colour-only), per-span label selector, code-point offsets, legend.
+  - Scores: shown as `rules · heuristic score 0.92` / `manual selection` with the note "Scores are rule heuristics for ordering, not probabilities" (previously `92%`).
+  - Overlapping manual additions warn that overlapping selections are merged; `merged_overlaps` from the server is reported.
+- **Test-first evidence:** before implementation `tests.test_web_static` → `Ran 4 tests ... FAILED (failures=1, errors=3)`; Node tests could not load the missing module.
+- **After:** `.venv\Scripts\python.exe -B -m unittest discover -s tests` → `Ran 46 tests ... OK`; `node --test "tests/js/*.test.js"` (Node v24.13.1) → `tests 8, pass 8, fail 0`; `node --check web/app.js web/spans.js` → exit 0.
+- **Browser check (fictional text, http://127.0.0.1:8765, server stopped afterwards):** default prompt → 3 highlights (PERSON, EMAIL, POSTAL_CODE), sources shown as heuristic scores; sanitize → Copy enabled; unticking EMAIL → Copy disabled and output replaced by "Selection changed..."; prompt containing `<img onerror=...><b>...</b>` → rendered as literal text, 0 injected elements, handler not executed; localStorage/sessionStorage/cookies empty.
+- **Limitations:** no automated DOM/E2E test (manual check only); keyboard-only and mobile-width checks not yet done; no range editor for adjusting an existing span (Remove + Add instead).

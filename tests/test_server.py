@@ -39,6 +39,14 @@ class ServerTestCase(unittest.TestCase):
         return result
 
 
+class TestStaticFiles(ServerTestCase):
+    def test_ui_files_served_with_js_type(self):
+        for path in ('/app.js', '/spans.js'):
+            status, headers, _ = self.request('GET', path)
+            self.assertEqual(status, 200, path)
+            self.assertTrue(headers['content-type'].startswith('application/javascript'), path)
+
+
 class TestSanitizeEndpoint(ServerTestCase):
     def test_manual_relabel_survives_http_sanitize(self):
         # Automatic ID_LIKE outranks PHONE in proposals, but the user's explicit relabel must win.

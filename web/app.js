@@ -1,56 +1,118 @@
 'use strict';
+// UI wiring only. Span math lives in spans.js (unit-tested with node --test).
+// All user text is rendered with textContent / text nodes, never as HTML.
+const S = window.PiiSpans;
 const $ = id => document.getElementById(id);
+const LABELS = ['PERSON', 'EMAIL', 'PHONE', 'ADDRESS', 'POSTAL_CODE', 'ID_LIKE'];
 let entities = [];
 let selectedRange = null;
-const cpSlice = (s,a,b) => Array.from(s).slice(a,b).join('');
-const cpOffset = (s,utf16Offset) => Array.from(s.slice(0,utf16Offset)).length;
-const utf16Offset = (s,cp) => Array.from(s).slice(0,cp).join('').length;
-function msg(t) {$('status').textContent=t;}
+let outputKey = null; // selectionKey() of the text+selection the shown output was made from
+
+function msg(t) { $('status').textContent = t; }
+
+// Any change to the text or the selection makes the previous sanitized output stale.
+function invalidateOutput(note) {
+  const hadOutput = outputKey !== null;
+  outputKey = null;
+  $('copy').disabled = true;
+  if (hadOutput || note) $('output').textContent = note || 'Selection changed. Click "Sanitize selected spans" again before copying.';
+}
+
 function render() {
- const container=$('entities'); container.replaceChildren();
- entities.forEach((e,i)=>{
-  const row=document.createElement('label');row.className='entity';
-  const cb=document.createElement('input');cb.type='checkbox';cb.checked=e.accepted;
-  cb.addEventListener('change',()=>{e.accepted=cb.checked;renderCount();});
-  const kind=document.createElement('span');kind.className='type';kind.textContent=e.label;
-  const value=document.createElement('code');value.textContent=cpSlice($('prompt').value,e.start,e.end);
-  const source=document.createElement('span');source.className='source';source.textContent=e.source+' · '+Math.round(e.score*100)+'%';
-  const remove=document.createElement('button');remove.className='secondary';remove.textContent='Remove';remove.type='button';remove.addEventListener('click',()=>{entities.splice(i,1);render();});
-  row.append(cb,kind,value,source,remove);container.append(row);
- });
- if(!entities.length) container.textContent='No entities selected. Add a missed span manually if needed.';
- renderCount();
+  renderList();
+  renderHighlight();
+  $('count').textContent = entities.filter(e => e.accepted).length + ' selected';
 }
-function renderCount(){ $('count').textContent=entities.filter(e=>e.accepted).length+' selected'; }
-async function post(path,payload) {
- const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
- const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data;
+
+function renderList() {
+  const container = $('entities');
+  const text = $('prompt').value;
+  container.replaceChildren();
+  entities.forEach((e, i) => {
+    const row = document.createElement('div'); row.className = 'entity' + (e.accepted ? '' : ' rejected');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = e.accepted;
+    cb.setAttribute('aria-label', 'Redact ' + e.label + ' span ' + (i + 1));
+    cb.addEventListener('change', () => { e.accepted = cb.checked; invalidateOutput(); render(); });
+    const kind = document.createElement('select'); kind.className = 'type'; kind.setAttribute('aria-label', 'Label for span ' + (i + 1));
+    LABELS.forEach(l => { const o = document.createElement('option'); o.textContent = l; o.selected = l === e.label; kind.append(o); });
+    kind.addEventListener('change', () => { e.label = kind.value; e.source = 'manual'; e.score = 1; invalidateOutput(); render(); });
+    const value = document.createElement('code'); value.textContent = S.cpSlice(text, e.start, e.end);
+    const where = document.createElement('span'); where.className = 'where'; where.textContent = 'chars ' + e.start + '–' + e.end;
+    const source = document.createElement('span'); source.className = 'source'; source.textContent = S.scoreLabel(e);
+    const remove = document.createElement('button'); remove.className = 'secondary'; remove.textContent = 'Remove'; remove.type = 'button';
+    remove.addEventListener('click', () => { entities.splice(i, 1); invalidateOutput(); render(); });
+    row.append(cb, kind, value, where, source, remove); container.append(row);
+  });
+  if (!entities.length) container.textContent = 'No spans. Add a missed span manually if needed.';
 }
-$('analyze').addEventListener('click',async()=>{
- try{const data=await post('/analyze',{text:$('prompt').value});entities=data.entities.map(e=>({...e,accepted:true}));render();$('copy').disabled=true;msg('Detection complete. Review results: automatic recognition can miss personal data.');}
- catch(e){msg('Detection failed: '+e.message);}
-});
-$('prompt').addEventListener('select',()=>{selectedRange=[$('prompt').selectionStart,$('prompt').selectionEnd];});
-$('prompt').addEventListener('input',()=>{entities=[];selectedRange=null;render();$('copy').disabled=true;$('output').textContent='Text changed. Run detection again.';});
-function snapSelection(s,start,end) {
- if(!(Intl && Intl.Segmenter)) return [start,end];
- const seg=new Intl.Segmenter(undefined,{granularity:'grapheme'});
- const boundaries=[0,...Array.from(seg.segment(s),x=>x.index),s.length].sort((a,b)=>a-b);
- return [Math.max(...boundaries.filter(x=>x<=start)),Math.min(...boundaries.filter(x=>x>=end))];
+
+function renderHighlight() {
+  const box = $('highlight');
+  box.replaceChildren();
+  if (!entities.length) { box.textContent = 'Detected spans will be highlighted here.'; return; }
+  for (const seg of S.highlightSegments($('prompt').value, entities)) {
+    if (!seg.ids.length) { box.append(document.createTextNode(seg.text)); continue; }
+    const covering = seg.ids.map(i => entities[i]);
+    const mark = document.createElement('mark');
+    mark.className = covering.some(e => e.accepted) ? 'accepted' : 'rejected';
+    const labels = [...new Set(covering.map(e => e.label))].join(' + ');
+    mark.title = labels + (mark.className === 'accepted' ? ' — will be redacted' : ' — not selected');
+    mark.textContent = seg.text;
+    box.append(mark);
+  }
 }
-$('add').addEventListener('click',()=>{
- const s=$('prompt').value;if(!selectedRange||selectedRange[0]===selectedRange[1])return msg('First select the exact missed text inside the prompt field.');
- const [a,b]=snapSelection(s,...selectedRange);
- const start=cpOffset(s,a),end=cpOffset(s,b);
- if(start>=end)return msg('Invalid selected span');
- entities.push({start,end,label:$('manual-label').value,score:1,source:'manual',accepted:true});render();msg('Manual span added. Review overlaps before sanitizing.');
+
+async function post(path, payload) {
+  const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  const data = await response.json(); if (!response.ok) throw Error(data.error || 'Request failed'); return data;
+}
+
+$('analyze').addEventListener('click', async () => {
+  try {
+    const data = await post('/analyze', { text: $('prompt').value });
+    entities = data.entities.map(e => ({ ...e, accepted: true }));
+    invalidateOutput('No sanitized output yet.'); render();
+    msg('Detection complete (engine: ' + data.engine + '). Review results: automatic recognition can miss personal data.');
+  } catch (e) { msg('Detection failed: ' + e.message); }
 });
-$('sanitize').addEventListener('click',async()=>{
- try{const text=$('prompt').value;const chosen=entities.filter(e=>e.accepted).map(({start,end,label,score,source})=>({start,end,label,score,source}));
- const data=await post('/sanitize',{text,entities:chosen});$('output').textContent=data.sanitized;$('copy').disabled=false;msg(data.redaction_count+' spans redacted. Inspect the output before copying.');}
- catch(e){msg('Sanitization failed: '+e.message);}
+$('prompt').addEventListener('select', () => { selectedRange = [$('prompt').selectionStart, $('prompt').selectionEnd]; });
+$('prompt').addEventListener('input', () => { entities = []; selectedRange = null; invalidateOutput('Text changed. Run detection again.'); render(); });
+
+function snapSelection(s, start, end) {
+  if (!(Intl && Intl.Segmenter)) return [start, end];
+  const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  const boundaries = [0, ...Array.from(seg.segment(s), x => x.index), s.length].sort((a, b) => a - b);
+  return [Math.max(...boundaries.filter(x => x <= start)), Math.min(...boundaries.filter(x => x >= end))];
+}
+$('add').addEventListener('click', () => {
+  const s = $('prompt').value; if (!selectedRange || selectedRange[0] === selectedRange[1]) return msg('First select the exact missed text inside the prompt field.');
+  const [a, b] = snapSelection(s, ...selectedRange);
+  const start = S.utf16ToCp(s, a), end = S.utf16ToCp(s, b);
+  if (start >= end) return msg('Invalid selected span');
+  const overlaps = entities.some(e => e.accepted && e.start < end && start < e.end);
+  entities.push({ start, end, label: $('manual-label').value, score: 1, source: 'manual', accepted: true });
+  invalidateOutput(); render();
+  msg(overlaps ? 'Manual span added. It overlaps another selected span; overlapping selections are merged into one redaction.' : 'Manual span added.');
 });
-$('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('output').textContent);msg('Sanitized text copied. Clipboard history may retain it.');}catch(e){msg('Clipboard access denied. Select and copy the output manually.');}});
-$('reset').addEventListener('click',()=>{$('prompt').value='';entities=[];selectedRange=null;render();$('output').textContent='No sanitized output yet.';$('copy').disabled=true;msg('Cleared visible fields.');});
-// Code-point / UTF-16 conversion utility reserved for future highlighted spans.
-window.__piiOffsets={cpOffset,utf16Offset};
+$('sanitize').addEventListener('click', async () => {
+  try {
+    const text = $('prompt').value;
+    const key = S.selectionKey(text, entities);
+    const chosen = entities.filter(e => e.accepted).map(({ start, end, label, score, source }) => ({ start, end, label, score, source }));
+    const data = await post('/sanitize', { text, entities: chosen });
+    if (S.selectionKey($('prompt').value, entities) !== key) return msg('Selection changed while sanitizing. Click Sanitize again.');
+    $('output').textContent = data.sanitized; outputKey = key; $('copy').disabled = false;
+    const merged = data.merged_overlaps ? ' ' + data.merged_overlaps + ' overlapping selection(s) merged.' : '';
+    msg(data.redaction_count + ' spans redacted.' + merged + ' Inspect the output before copying.');
+  } catch (e) { msg('Sanitization failed: ' + e.message); }
+});
+$('copy').addEventListener('click', async () => {
+  if (!S.canCopy({ outputKey }, $('prompt').value, entities)) { invalidateOutput(); return msg('Output is out of date. Sanitize again before copying.'); }
+  try { await navigator.clipboard.writeText($('output').textContent); msg('Sanitized text copied. Clipboard history may retain it.'); }
+  catch (e) { msg('Clipboard access denied. Select and copy the output manually.'); }
+});
+$('reset').addEventListener('click', () => {
+  $('prompt').value = ''; entities = []; selectedRange = null;
+  invalidateOutput('No sanitized output yet.'); render(); msg('Cleared visible fields.');
+});
+render();

@@ -28,8 +28,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, {'status': 'ok', 'engine': 'rules', 'local_only': True})
         if self.path == '/':
             return self._send(200, (ROOT / 'web' / 'index.html').read_bytes(), content_type='text/html; charset=utf-8')
-        if self.path == '/app.js':
-            return self._send(200, (ROOT / 'web' / 'app.js').read_bytes(), content_type='application/javascript; charset=utf-8')
+        if self.path in ('/app.js', '/spans.js'):
+            return self._send(200, (ROOT / 'web' / self.path[1:]).read_bytes(), content_type='application/javascript; charset=utf-8')
         if self.path == '/style.css':
             return self._send(200, (ROOT / 'web' / 'style.css').read_bytes(), content_type='text/css; charset=utf-8')
         return self._send(404, {'error': 'not found'})
