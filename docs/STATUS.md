@@ -60,3 +60,19 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Test-first evidence:** before: `.venv\Scripts\python.exe -B -m unittest tests.test_person` → `Ran 5 tests ... FAILED (failures=17)`. After: `.venv\Scripts\python.exe -B -m unittest discover -s tests` → `Ran 22 tests ... OK`.
 - **Spot check:** plan §11.4 example `Mera naam Sita Rao hai. Email demo@example.invalid.` → PERSON `[10,18]`, EMAIL `[30,50]` (matches the plan's gold offsets). HTTP smoke unchanged and passing (server stopped cleanly).
 - **Limitations:** still cue-only (no cue → no PERSON); a capitalized non-name word after a name (e.g. a city) is still captured; stop-word list is a heuristic, not the future `ROMANIZATION_POLICY.md`.
+
+---
+
+## 2026-11-09 — M3: rule boundaries, ID/PAN cues, reviewed-span precedence (W03/W05/W09)
+- **Status:** **Implemented + Executed**.
+- **Files:** `pii/core.py`, `pii/server.py`, `tests/test_rules_review.py` (new, 16 methods), `tests/test_server.py` (new; HTTP tests on an ephemeral loopback port).
+- **Changes:**
+  - PHONE: separators allowed only between digits → span always ends on a digit (no trailing space/hyphen).
+  - Context cues (`_has_context`) now match whole words only (not adjacent to a letter/digit/`_`/Devanagari letter or mark): `spinning`≠`pin`, `paid`≠`id`, `Japan`≠`pan`.
+  - ID cues extended to the plan §8.3 list: `ID`, `PAN`, `पहचान` added (with `aadhaar`, `aadhar`, `आधार`, `identity`). PAN-like format `[A-Z]{5}[0-9]{4}[A-Z]` accepted as ID_LIKE **only with an ID cue**; format-only, no validity claim.
+  - Automatic proposal priority: ID_LIKE now outranks PHONE (plan §8.6.3). Example `aadhaar 90000 00000 00` previously proposed PHONE for 10 of the 12 digits.
+  - New `resolve_reviewed()` for final sanitization: overlapping *selected* spans are unioned (never redact less than selected, never double-mask); label = longest member, manual wins ties, then priority. `reconcile()` is now used only for automatic proposals.
+  - Server `/sanitize` no longer calls `reconcile()` (which overrode manual choices) and returns `merged_overlaps`.
+- **Test-first evidence:** `tests.test_rules_review` before → `Ran 16 tests ... FAILED (failures=14)`. `tests.test_server` (2 HTTP cases) before server fix → `FAILED (failures=2)`: manual relabel lost (`[PII_ID_LIKE_1]` instead of `[PII_PHONE_1]`) and a partial overlap **leaked `Sita`** (`aa Sita [PII_PERSON_1] bb`).
+- **After:** `.venv\Scripts\python.exe -B -m unittest discover -s tests` → `Ran 41 tests ... OK`. HTTP smoke (fictional text) passes; server stopped.
+- **Deferred (not blocked):** ADDRESS has no deterministic rule. Plan §8.3 defines it as cue + NER spans + nearby tokens, so it belongs with the GLiNER adapter (W04); until then ADDRESS is manual-only in the UI. No comprehensive ID/PAN detection is claimed.

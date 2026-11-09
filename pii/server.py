@@ -3,7 +3,7 @@ from __future__ import annotations
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
-from .core import Entity, MAX_CHARS, rules_detect, reconcile, sanitize
+from .core import Entity, MAX_CHARS, rules_detect, sanitize
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -49,10 +49,11 @@ class Handler(BaseHTTPRequestHandler):
                 entities = rules_detect(text)
                 return self._send(200, {'entities': [e.to_dict() for e in entities], 'engine': 'rules', 'review_required': True})
             entities = [Entity(**x) for x in data.get('entities', [])]
-            # no arbitrary unreviewed choice: explicitly supplied spans only
-            accepted = reconcile(text, entities)
-            result, mapping = sanitize(text, accepted)
-            return self._send(200, {'sanitized': result, 'mapping': mapping, 'redaction_count': len(mapping)})
+            # Explicitly reviewed spans only; no re-detection and no automatic priority
+            # override of manual choices. Overlaps are unioned (see core.resolve_reviewed).
+            result, mapping = sanitize(text, entities)
+            return self._send(200, {'sanitized': result, 'mapping': mapping, 'redaction_count': len(mapping),
+                                    'merged_overlaps': len(entities) - len(mapping)})
         except (KeyError, ValueError, TypeError, json.JSONDecodeError):
             return self._send(422, {'error': 'invalid request'})
 
