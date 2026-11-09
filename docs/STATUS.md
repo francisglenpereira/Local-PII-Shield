@@ -222,3 +222,10 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **E2E (hybrid, real model):** S1 → PERSON `Ravi Kumar` (hybrid), EMAIL, PHONE `+91 90000 00000`; S2 → PERSON `सीता राव` (cue), EMAIL, POSTAL_CODE `५६०००१`; S3 → PERSON `Sita Rao` (hybrid), ID_LIKE `0123 4567 8901`; S4 → PERSON `रवि कुमार` (model), PHONE `९०००००००००` (hybrid), EMAIL. Manual re-add of an existing span merged into one placeholder; non-PII text preserved exactly (`Please call | on | and email |.`).
 - **Long prompt:** 8,258 code points (~1,600 words, many model windows), hybrid analyze 5.8 s; 4/4 entities at start, middle and end found; none present in sanitized output; output length delta +9 (placeholders only).
 - **Tests:** `Ran 110 tests OK (skipped=1)`; Node `pass 10 fail 0`.
+
+---
+
+## 2026-11-09 — W15 clean room + product readiness
+- **Scripts (commit 535f277):** `scripts/start_app.ps1` (`-RulesOnly`), `scripts/run_tests.ps1` (`-WithModel`).
+- **Clean room:** `git clone --branch feat/product-completion` into the session scratchpad; `py -3.12 -m venv .venv` (no packages); `scripts\run_tests.ps1` → `Ran 110 tests OK (skipped=1)`, Node `pass 10 fail 0`, `ALL TESTS PASSED`. Dataset regeneration in the clone → dev/test/challenge SHA-256 all match. Server from the clone with no model/torch → `/health` `engine rules, model_ready false`, `/model-status not_installed`, analyze → rules + degraded warning, explicit hybrid → 503. With model files copied (local copy, no download) and the main `.venv` interpreter → `model_ready true`, `ready`, analyze `hybrid`. Full dependency reinstall from PyPI was **not** repeated (avoids re-downloading ~130 MB; W04 install log stands). Clean-room copy deleted afterwards.
+- **Deliverable:** `docs/PRODUCT_READINESS.md` — verdict **CONDITIONALLY READY** (limitations and open decisions listed there).
