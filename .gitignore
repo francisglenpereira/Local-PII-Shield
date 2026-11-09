@@ -15,3 +15,9 @@ results/
 .env
 .env.*
 .DS_Store
+# model weights anywhere in the tree (GLiNER etc.); never commit checkpoints
+*.safetensors
+*.bin
+*.pt
+# per-user Claude Code settings (may contain local paths/permissions)
+.claude/settings.local.json
