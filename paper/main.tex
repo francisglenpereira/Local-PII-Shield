@@ -1,0 +1,213 @@
+% Local PII Shield -- IEEE conference paper (IEEEtran, conference mode, pdfLaTeX).
+% Build:  pdflatex main && bibtex main && pdflatex main && pdflatex main
+% All result numbers are \input from generated/ (research/make_paper_assets.py) -- do not edit them by hand.
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\input{generated/numbers.tex}
+
+\begin{document}
+
+\title{Local-First Hybrid Detection and Human-Reviewed Sanitization of Personal Data in English, Hindi and Code-Mixed AI Prompts}
+
+\author{\IEEEauthorblockN{[Author Name -- EDIT]}
+\IEEEauthorblockA{\textit{[Department -- EDIT]} \\
+\textit{[Institution -- EDIT]}\\
+[City, Country -- EDIT] \\
+[email -- EDIT]}
+\and
+\IEEEauthorblockN{[Advisor / Co-author -- EDIT or remove]}
+\IEEEauthorblockA{\textit{[Department -- EDIT]} \\
+\textit{[Institution -- EDIT]}\\
+[City, Country -- EDIT] \\
+[email -- EDIT]}}
+
+\maketitle
+
+\begin{abstract}
+Users routinely paste names, phone numbers and identity numbers into prompts for hosted AI assistants. We describe Local PII Shield, a tool that runs entirely on the user's computer, proposes personal-data spans in English, Devanagari Hindi, Romanized Hindi (Hinglish) and mixed-script prompts, asks the user to confirm or correct them, and only then replaces the accepted spans with placeholders. Detection combines context-aware rules with a multilingual GLiNER model executed offline on a CPU, joined by a deterministic precedence policy. We evaluate naive regular expressions, the rules, the model, the hybrid and a cue-free ablation on a synthetic benchmark split by template family (\NTest{} test prompts, \NTestFam{} families), with a pre-registered protocol and family-clustered bootstrap intervals; Presidio is added afterwards as a comparator. The hybrid reaches an exact-span F1 of \BfourFone\% and leaves \BfourLeak\% of gold entities uncovered, against \BtwoLeak\% for rules alone (paired 95\% interval of the reduction: \DiffLeakFourTwoLo--\DiffLeakFourTwoHi{} points). The gain is not free: the hybrid flags something in \BfourFR\% of prompts that contain no personal data, the model finds few Devanagari names, and no method recovers complete addresses. The results come from templated synthetic text only and do not show protection on real prompts; the tool is a review aid, not a privacy guarantee.
+\end{abstract}
+
+\begin{IEEEkeywords}
+personal data detection, code-mixing, Hindi, named entity recognition, privacy, human-in-the-loop, large language models
+\end{IEEEkeywords}
+
+\section{Introduction}
+Chat assistants are often used for everyday writing: a scholarship letter, a delivery complaint, a reply to a landlord. Such requests tend to carry personal details that the assistant does not need, and once the text has left the machine the user no longer controls it. A natural safeguard is to remove personal data before the prompt is sent. Doing this automatically is harder than it looks for Indian users, who frequently write in Devanagari Hindi, in Hindi typed with Latin letters, or in a mixture of both scripts within one sentence, and who use local identifier formats such as ten-digit mobile numbers, six-digit postal codes and twelve-digit identity numbers.
+
+This paper reports the design, implementation and measured behaviour of a small, fully local system for this task. Its central design decision is that automatic detection only \emph{proposes}; a person decides what is removed. Our questions are empirical: (RQ1) how detection and leakage vary across English, Hindi, Hinglish and mixed-script prompts for detectors that can run offline, and (RQ2) whether a hybrid of rules and a multilingual neural tagger lowers leakage compared with either part alone, and what that costs in false alarms and latency.
+
+The contributions are modest and concrete: (i) an open, offline review-and-sanitize tool with exact Unicode offset handling and a degraded rules-only mode; (ii) a deterministic reconciliation policy for rule and model proposals; (iii) a seeded synthetic benchmark with family-level splits, a pre-registered evaluation plan and leakage-oriented metrics; and (iv) an honest account of where the approach fails, including weak recall on Devanagari names and complete failure on full addresses. We do not claim a new model, a new benchmark of competitive scale, or privacy guarantees.
+
+\section{Related Work}
+\textbf{PII benchmarks.} REDACT~\cite{vats2026redact} is a synthetic multilingual benchmark with 51 entity types across 25 languages, built with a covering-array sampler whose axes include code-switching; it evaluates Presidio, GLiNER and several hosted language models. PII-Bench~\cite{shen2026piibench} studies query-aware protection, asking whether a system can tell which personal details a prompt actually needs. Our work overlaps with REDACT in evaluating rules and GLiNER on synthetic, partly code-switched text, so we do not present the benchmark as a contribution in its own right; instead we narrow the scope to Hindi, Hinglish and mixed script, add a human review step, and measure leakage and false alarms of a specific local hybrid.
+
+\textbf{Code-mixed NLP.} Hindi--English code-mixing has received sustained attention: Singh et al.~\cite{singh2018hinglishner} built a named-entity corpus from code-mixed social media text, and the GLUECoS~\cite{khanuja2020gluecos} and LinCE~\cite{aguilar2020lince} benchmarks collect code-switched tasks, including named-entity recognition. These resources target general entities in social media rather than personal data in assistant prompts, and they are not designed for offline privacy tooling.
+
+\textbf{Detectors.} Presidio~\cite{presidio} combines pattern recognisers with a spaCy~\cite{spacy} pipeline and is widely used for de-identification. GLiNER~\cite{zaratiana2024gliner} is a compact span-based tagger that accepts entity types as natural-language labels; its multilingual checkpoint~\cite{glinermulti21} builds on the mDeBERTa-v3 encoder~\cite{he2023debertav3}. Both can run without network access, which is a requirement here.
+
+\section{System Design}
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=3.2mm and 3mm,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=6mm, text width=19mm, fill=gray!8},
+  arr/.style={-{Stealth[length=1.6mm]}, thick}]
+\node[box] (ui) {Browser UI\\(paste, review)};
+\node[box, right=of ui] (srv) {Local server\\127.0.0.1 only};
+\node[box, below=of srv, xshift=-11mm] (rules) {Rules B2\\(cues, digits)};
+\node[box, below=of srv, xshift=11mm] (gl) {GLiNER B3\\(CPU, windows)};
+\node[box, below=13mm of srv] (merge) {Hybrid B4\\(precedence)};
+\node[box, left=of merge] (rev) {User review\\accept/edit/add};
+\node[box, below=of rev] (san) {Sanitizer\\placeholders};
+\draw[arr] (ui) -- node[above]{text} (srv);
+\draw[arr] (srv) -- (rules); \draw[arr] (srv) -- (gl);
+\draw[arr] (rules) -- (merge); \draw[arr] (gl) -- (merge);
+\draw[arr] (merge) -- node[above]{proposals} (rev);
+\draw[arr] (rev) -- (san);
+\draw[arr] (san.west) -| node[pos=0.25,above]{output} (ui.south);
+\end{tikzpicture}
+\caption{Data flow. Text never leaves the machine; only reviewed spans are replaced.}
+\label{fig:arch}
+\end{figure}
+
+Fig.~\ref{fig:arch} shows the data flow. A small HTTP server written with the Python standard library binds to the loopback interface and serves a dependency-free web page. The page sends the prompt to the server, receives proposed spans, highlights them over a read-only copy of the text, and lets the user accept, reject, relabel, re-select or add spans. Only after this review does the sanitizer replace the accepted spans, from right to left, with numbered placeholders such as \texttt{[PII\_EMAIL\_1]}; numbering skips any placeholder string already present in the input.
+
+\textbf{Label set.} We use six labels: PERSON, EMAIL, PHONE, ADDRESS, POSTAL\_CODE and ID\_LIKE. ID\_LIKE covers identifier-shaped tokens in an explicit identity context and makes no claim about validity.
+
+\textbf{Offsets.} All spans are half-open intervals of Python code points over the \emph{original} string, so that the substring under a span is always exactly the detected text. Digits are matched on a one-to-one normalised copy in which Devanagari digits are mapped to ASCII without changing length, so offsets remain valid. The browser counts UTF-16 units, so the page converts between the two and expands manual selections to grapheme boundaries, which prevents splitting an emoji or a Devanagari conjunct.
+
+\textbf{Rules (B2).} Patterns cover e-mail addresses, Indian mobile numbers with optional country code and separators, six-digit postal codes, twelve-digit and PAN-shaped identifiers. Postal codes and identifiers are accepted only if a cue word (for example \emph{PIN}, \emph{pincode}, \emph{aadhaar}, \emph{PAN}, or their Devanagari equivalents) occurs as a whole word within 45 code points before the number. Names are proposed only after explicit cues such as ``my name is'' or its Hinglish and Hindi forms, and the candidate is cut at the first copula, postposition or conjunction.
+
+\textbf{Model (B3).} The GLiNER multilingual checkpoint~\cite{glinermulti21} (Apache-2.0, pinned revision, safetensors weights verified by SHA-256) runs on the CPU with network access disabled. Prompts are split into overlapping windows of 120 whitespace-delimited words with 30 words of overlap; predicted spans are shifted back to original offsets, checked against the returned surface text, and discarded if they touch an interior window edge, since the neighbouring window sees them whole. Labels outside our six are ignored rather than mapped.
+
+\textbf{Hybrid (B4).} Proposals are merged by a fixed precedence. Rule-validated EMAIL, ID\_LIKE, PHONE and POSTAL\_CODE come first, in that order; PERSON (from cues or the model) and model ADDRESS come next; model predictions of structured labels come last and are kept only if their surface is plausible (an ``@'' and a dotted domain, or at least six digits). Within a tier, longer spans win. Identical rule and model spans are merged and marked as agreeing, and an ADDRESS that runs into a higher-priority span is trimmed rather than dropped. The output is non-overlapping and independent of input order.
+
+\textbf{Review semantics and safety.} At sanitization time the user's selection is authoritative: overlapping selections are merged into their union, so the redaction never covers less than what the user chose, and a manual label wins ties. The server rejects foreign Host headers and cross-origin requests, limits body and text size, never logs or echoes prompt text, and the page uses no storage, cookies or remote assets. If the model is unavailable, the tool falls back to rules and says so.
+
+\textbf{Implementation and verification.} The system consists of about a dozen Python modules and two small JavaScript files and needs no build step. The model environment pins every package version in a lock file, and the model weights are downloaded once into a project folder that is excluded from version control. Correctness is checked by 112 Python unit and integration tests and 10 JavaScript tests. They cover code-point and UTF-16 offset conversion with emoji and Devanagari conjuncts, placeholder collisions, overlapping and manual selections, chunk boundaries, request validation and the absence of prompt text in error messages. A hand-calculated fixture checks the metric code, and one test loads the real model offline. The tests also run from a fresh clone with a new, package-free environment; in that setting the server starts in rules-only mode, and with the model files present it loads the model from the clone's own folder. The interface was checked with keyboard-only operation and at a 375-pixel viewport width.
+
+\textbf{Threat model.} The protected asset is the prompt while it is inside the tool. Text is processed in memory and never written to disk or logs. The server listens only on the loopback interface, rejects requests whose Host or Origin header is not local (which blocks DNS-rebinding and cross-site requests from web pages), and accepts only JSON bodies of bounded size. User text is rendered as plain text, so markup in a prompt cannot execute. Outside the tool's control are the operating system, browser extensions, clipboard history and, above all, whatever the user does with the output; the tool cannot protect personal data that the user leaves unselected.
+
+\section{Data and Evaluation Protocol}
+\textbf{Synthetic data.} No real prompts were collected. A seeded generator renders 25 prompt templates (``families'') in four slices: S1 English, S2 Devanagari Hindi, S3 Hinglish and S4 mixed script, 30 renders per family and slice. Five families contain no personal data, giving exactly 20\% negatives per slice. Slot values are fictional: e-mail addresses use reserved domains, identity numbers start with 0 or 1 so that they are not valid in the real format, and names come from a fixed list in both scripts. Gold offsets are recorded at insertion time and checked by a validator. Perturbations include Devanagari digits, phone formatting, a closed list of Hinglish spelling variants, lower-cased names, a leading emoji and six-digit amounts as distractors. Families are split as a whole, so no template appears in both development and test data. A separate set of five differently structured families forms a \NChal-prompt challenge set (Table~\ref{tab:data}). Labels were validated by the generator; the Devanagari text was not checked by a fluent human reader.
+
+\begin{table}[t]
+\centering
+\caption{Synthetic dataset (exact counts from the frozen manifest)}
+\label{tab:data}
+\footnotesize
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+ & Dev & Test & Challenge \\
+\midrule
+Prompts (per slice) & \NDev{} (240) & \NTest{} (510) & \NChal{} (75) \\
+Template families & 8 & \NTestFam{} & 5 \\
+PERSON / EMAIL & 480 / 240 & 1320 / 480 & 240 / 60 \\
+PHONE / ID\_LIKE & 240 / 120 & 480 / 480 & 60 / 120 \\
+ADDRESS / POSTAL\_CODE & 240 / 240 & 360 / 120 & 120 / 60 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Protocol.} The evaluation plan, metrics and method list were committed before any method was run on test or challenge data; development data served only as a sanity check, the model threshold stayed at its default of 0.5, and each frozen split was run once. A prediction counts as a true positive only if start, end and label all match a gold span. Because a mislabelled but covered span still hides the text, we also report leakage. For gold spans $G$ and the set of characters $C$ covered by any prediction,
+\begin{equation}
+\mathrm{Leak} = \frac{\left|\{\,g \in G : \{g_s,\dots,g_e-1\} \not\subseteq C\,\}\right|}{|G|},
+\end{equation}
+so a span leaks unless every one of its characters is covered. We further report the share of PII-free prompts with at least one prediction (false-redaction rate). Uncertainty is estimated with a percentile bootstrap~\cite{efron1979bootstrap} over template families (1{,}000 resamples), and method differences are computed on the same resamples. Latency is wall-clock time per prompt after model loading, on one Windows~11 laptop (AMD Ryzen~7 7840HS, 16\,GB RAM, CPU only).
+
+\textbf{Methods.} B0 is a naive regex baseline without cues or non-ASCII digits; B2, B3 and B4 are described above; A1 is B4 with all cue checks and cue-based names removed. B1, Presidio~\cite{presidio} with the English spaCy small model and its default recognisers, was not part of the pre-registered run; it was added afterwards with a fixed, untuned configuration and is marked $\dagger$. Presidio has no Hindi model, so its weak Hindi results reflect coverage rather than a flaw on languages it supports, and we map its LOCATION type to ADDRESS as the closest match.
+
+\section{Results}
+\begin{table*}[t]
+\centering
+\caption{Test set (\NTest{} prompts, \NTestFam{} families). Exact-span micro scores and entity leakage with 95\% family-bootstrap intervals; false redaction is the share of PII-free prompts with any prediction; latency is median per prompt on CPU. $\dagger$ post-hoc comparator, untuned.}
+\label{tab:main}
+\footnotesize
+\begin{tabular}{@{}lrrlllr@{}}
+\toprule
+Method & P (\%) & R (\%) & F1 (\%) [95\% CI] & Entity leakage (\%) [95\% CI] & False redaction (\%) & p50 (ms) \\
+\midrule
+\input{generated/results_rows.tex}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:main} summarises the test split. The rules are precise (97.1\%) but find fewer than half of the gold entities, mostly because names without a cue and all addresses are out of their reach. The model alone is weaker than the rules on every summary measure: it truncates e-mail addresses at the reserved top-level domain, labels phone numbers as postal codes and identity numbers as phone numbers, and fires on PII-free prompts. Combined, however, the two are complementary. The hybrid has the highest recall and F1, and it reduces leakage relative to the rules by \DiffLeakFourTwoLo--\DiffLeakFourTwoHi{} points (paired interval excluding zero). The F1 difference between hybrid and rules, \DiffFoneFourTwoLo{} to \DiffFoneFourTwoHi{} points, is inconclusive with only \NTestFam{} families. Removing cue checks (A1) costs F1 and adds leakage, which supports keeping the context rules. The post-hoc Presidio run leaks \BoneLeak\% of entities; the hybrid's leakage is lower by \DiffLeakFourOneLo--\DiffLeakFourOneHi{} points on the same resamples.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar, width=\columnwidth, height=46mm, bar width=4pt, ymin=0, ymax=100,
+  symbolic x coords={S1,S2,S3,S4}, xtick=data, ylabel={Entity leakage (\%)},
+  ylabel style={font=\scriptsize}, tick label style={font=\scriptsize},
+  legend style={font=\scriptsize, at={(0.5,1.03)}, anchor=south, legend columns=4, draw=none},
+  enlarge x limits=0.18, ymajorgrids, grid style={gray!25}]
+\input{generated/slice_leakage_plots.tex}
+\legend{B1$\dagger$, B2, B3, B4}
+\end{axis}
+\end{tikzpicture}
+\caption{Share of gold entities left uncovered, by language slice (test set). Lower is better. S1 English, S2 Devanagari Hindi, S3 Hinglish, S4 mixed script.}
+\label{fig:slices}
+\end{figure}
+
+\textbf{Language slices (RQ1).} Fig.~\ref{fig:slices} shows the main limitation. On English and Hinglish the hybrid leaves \BfourLeakSOne\% and \BfourLeakSThree\% of entities uncovered, but on Devanagari Hindi and mixed script the figures are \BfourLeakSTwo\% and \BfourLeakSFour\%. The model's recall on these two slices is only \BthreeRecSTwo\% and \BthreeRecSFour\%, so the hybrid there is essentially the rule system. Hinglish behaves much like English, which suggests that the difficulty lies mainly in the Devanagari script rather than in the Hindi language as such.
+
+\begin{table}[t]
+\centering
+\caption{Per-class exact F1 / entity leakage (\%), test set}
+\label{tab:class}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}lllllll@{}}
+\toprule
+ & PERSON & EMAIL & PHONE & ADDR. & POSTAL & ID\_LIKE \\
+\midrule
+\input{generated/class_rows.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Entity classes.} Table~\ref{tab:class} breaks results down by label. Structured identifiers are handled well once rules and model are combined: e-mail and postal-code leakage is zero and phone and identifier leakage are below 10\%. Half of all names still leak (\BfourPersonLeak\%). Addresses are never fully covered by any method: the model returns the street and the locality as separate fragments, so the comma between them stays uncovered and, under our strict definition, the address leaks. We kept this definition because it was fixed before the test run; a looser measure would report partial coverage, but the result would still mean that a human must complete the selection.
+
+\textbf{Costs.} The hybrid falsely flags at least one span in \BfourFR\% of PII-free test prompts, compared with none for the rules. Of its 143 false spans on these prompts, 104 are model ADDRESS predictions, and 91 of the 143 contain no digits (largely words such as place names). A median prompt takes \BthreePsTwoLat\,ms with the model (95th percentile \BthreePninefiveLat\,ms) against well under a millisecond for rules, and loading the model takes about \ModelLoad\,s and roughly 3.5\,GB of memory. In the interface, an 8{,}258-character prompt spanning many windows was analysed in 5.8\,s, with all four planted entities found.
+
+\textbf{Challenge set.} On the five unseen challenge families the ordering is the same (hybrid F1 69.7\%, leakage 32.1\%), but intervals are very wide (leakage 7.6--56.9\%), and the cue-free ablation flagged every PII-free challenge prompt because it treats any six-digit amount as a postal code.
+
+\section{Error Analysis}
+To understand the remaining leakage we examined the hybrid's test predictions by entity form. All figures below are descriptive counts on the same frozen predictions; none of them were used to change the system.
+
+\textbf{Names depend on script.} The test set contains \PersonLatinN{} names written in Latin script and \PersonDevaN{} written in Devanagari. The hybrid leaves \PersonLatinLeak\% of the Latin-script names uncovered but \PersonDevaLeak\% of the Devanagari ones. Latin-script names are caught by the model, by a cue phrase, or by both. Devanagari names, by contrast, are found almost only when the sentence contains a cue such as the Hindi equivalent of ``my name is'', which few of our templates do. This single error class accounts for most of the gap between the S1/S3 and S2/S4 slices in Fig.~\ref{fig:slices}.
+
+\textbf{Addresses are partly covered.} The strict metric reports every address as leaked, but coverage is not zero. On average \AddrMeanCov\% of the characters of a gold address fall under some prediction, \AddrHalfCov\% of addresses are at least half covered, and \AddrZeroCov\% are not covered at all. The partly covered cases are the model's fragments (house number and street, then the locality) and occasionally the street alone. In the interface these fragments are still useful, because the user can join them with one selection, but a system that redacted automatically would expose the remaining parts.
+
+\textbf{Digit script matters less than expected.} Phone numbers written with Devanagari digits leak slightly more often than those with ASCII digits (\PhoneDevLeak\% of \PhoneDevN{} versus \PhoneAsciiLeak\% of \PhoneAsciiN{}). The rules normalise both digit forms. Unexpectedly, all 45 leaked phone numbers come from a single template in which the number follows an identity number and the word ``ID''. In every case we inspected, the identifier rule read the country code together with the ten-digit number as a twelve-digit identifier, because the cue ``ID'' was inside its window. The identifier span then outranked the phone span under our precedence policy and left out the leading ``+'' sign. Most digits were therefore hidden, but the number counts as leaked under the strict metric. This is a side effect of the rule that a contextual identifier should beat a phone number, and it shows how precedence policies can interact in ways that are hard to foresee.
+
+\textbf{Boundaries versus detection.} Relaxing the match criterion to an intersection-over-union of at least 0.5 raises the hybrid's recall from \BfourRecall\% to \BfourRelaxedRecall\%. Boundary disagreement therefore explains only a small part of the misses; most leaked entities are not found at all rather than found with slightly wrong edges.
+
+\textbf{False alarms.} Model ADDRESS predictions on place names, station names and routes in PII-free prompts are the main source of false redactions. A stricter policy, for example requiring a number or an address cue near a model ADDRESS span, would likely remove many of them, but we did not test it because any change after the frozen run requires a new experiment.
+
+\section{Discussion and Limitations}
+The evidence supports a narrow conclusion: on this synthetic benchmark, adding a multilingual tagger to context-aware rules covers noticeably more personal data, at the price of frequent false alarms and model latency, and it helps little for Devanagari text. In a review tool, false alarms are cheaper than misses, because a user can untick a highlighted span but may not notice an unhighlighted one; even so, a third of entities remain uncovered, so the review step is essential rather than optional.
+
+Several limitations bound these findings. First, the data are templated and synthetic, written by the project team; real prompts are messier and more varied, so the absolute numbers should not be expected to transfer. Second, only 25 test and development families exist, which makes the intervals wide. Third, nobody on the team reads Devanagari fluently, so the Hindi and mixed-script text and labels were validated by the generator rather than by a human. Fourth, all measurements come from a single laptop and a single run. Fifth, the comparator was added after the pre-registered run and uses an English-only configuration. Finally, the Windows build of PyTorch that we used bundles Intel math libraries that are free but not released under an open-source licence; a fully open runtime remains to be tested.
+
+\section{Conclusion}
+We built and measured a local, human-in-the-loop sanitizer for English, Hindi and code-mixed prompts. Combining rules with an offline multilingual tagger reduced the share of uncovered personal data from \BtwoLeak\% to \BfourLeak\% on a family-split synthetic test set, while raising false alarms and leaving Devanagari names and addresses poorly covered. Future work should test the tool on carefully obtained, consented or public non-sensitive text, add human verification of Hindi labels, improve address handling and evaluate a fully open inference runtime. Code, generator, evaluation plan and aggregate results are available in the project repository.
+
+\section*{Acknowledgment}
+[EDIT: acknowledgments, and a disclosure of any AI-assistant use in software development and in drafting this paper, as required by the institution and venue.]
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

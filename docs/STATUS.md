@@ -240,3 +240,12 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **Added:** `THIRD_PARTY_NOTICES.md`.
 - **Final tests on `main`:** `scripts\run_tests.ps1 -WithModel` → `Ran 112 tests OK` (0 skipped), Node `pass 10 fail 0`, `ALL TESTS PASSED`.
 - **Not finished vs plan:** FastAPI `/api/v1` backend (W02) and React/TS UI (W06) not implemented (stdlib server + plain-JS UI under plan §4 fallback); two-laptop install (one machine only); physically network-disconnected run; screen-reader/phone/Playwright checks; owner/advisor items. See `docs/PRODUCT_READINESS.md` §6c.
+
+---
+
+## 2026-11-09 — IEEE conference paper sources (W14)
+- **Status:** **Designed + statically checked; NOT compiled** (no LaTeX toolchain on this laptop; installing one needs owner approval). Page count and layout **unverified**; estimated ~5 pages by density (6-page target likely not met; no filler added).
+- **Files:** `paper/main.tex` (IEEEtran conference; abstract, keywords, introduction, related work, system design incl. implementation/verification and threat model, data and protocol, results, error analysis, discussion/limitations, conclusion, acknowledgment placeholder with AI-use disclosure), `paper/references.bib` (11 entries, each verified on 2026-11-09 via ACL Anthology / arXiv / Crossref / official repos), `paper/generated/*.tex`, `research/make_paper_assets.py`, `paper/check_paper.py`, `paper/BUILD.md`.
+- **Evidence used:** only `results/exp-v1/test_metrics.json`, B1 predictions (post-hoc, marked †), test predictions, frozen manifest; all result numbers are generated macros. New descriptive error analysis on the frozen B4 predictions: Devanagari-script names leak 96.7% (of 660) vs Latin-script 4.1% (of 660); addresses: mean character coverage 47.2%, 41.9% fully uncovered; relaxed recall 71.1% vs exact 65.6%; all 45 leaked phones in one template (f11) where the ID rule absorbs "91"+number and omits "+".
+- **Checks:** `python -I paper/check_paper.py` → OK (all cite keys exist, all refs resolve, all result macros defined, braces balanced, ASCII-only).
+- **Not done / for the authors:** author/institution fields are EDIT placeholders; AI-assistance disclosure to be completed; the request to make text evade AI-detection tools was declined — authors should disclose AI use per policy and personally revise the text.
