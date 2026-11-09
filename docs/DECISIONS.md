@@ -23,6 +23,10 @@ Change decisions only with date, reason, impacts and approver. Superseded rows a
 | D14 | OPEN | Paper acceptance/submission/indexing/fee requirement | Academic feasibility | Owner | Advisor | — | — |
 | D15 | OPEN | College ethics sign-off for synthetic-only research | College policy unknown | Owner | Advisor | — | — |
 | D16 | OPEN | GLiNER model download (~1.16 GB) permission/bandwidth | P0 feasibility | Owner | Owner | — | — |
+| D17 | PROVISIONAL | Plain-JS UI logic unit-tested with Node's built-in `node:test` (Node v24.13.1 already installed; no npm packages) | Testable UI without adding dependencies before the React migration | Owner | Owner ("continue implementation" 2026-11-09) | 2026-11-09 | React/Vite migration (W06) |
+| D18 | APPROVED | Final sanitization unions overlapping reviewed spans (label: longest member, manual wins ties, then priority); `reconcile()` is only for automatic proposals | Plan §8.6.2/§8.6.5; prevents partial-overlap leaks and silent loss of manual edits | Owner | Owner (M3 approval) | 2026-11-09 | UI gains an explicit overlap-resolution dialog |
+| D19 | APPROVED | Local server accepts only loopback Host names, same-origin JSON POSTs and sources `rules\|cue\|manual` | Plan §6.3/§9.5 threat model; DNS rebinding and cross-site POST defence | Owner | Owner (M5 approval) | 2026-11-09 | FastAPI migration (W02) or new sources (model/hybrid, W04/W05) |
+| D20 | DEFERRED | No deterministic ADDRESS rule in the rules engine; ADDRESS stays manual-only until the NER adapter | Plan §8.3 defines ADDRESS as cue + NER spans; a regex-only rule would be speculative | Owner | Owner (M3 instruction: extend only where plan defines deterministic rules) | 2026-11-09 | W04 GLiNER adapter |
 
 ## Superseded
 

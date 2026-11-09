@@ -91,3 +91,20 @@ Pythons present: 3.14.3 (default `python`), 3.13, 3.12 (via `py`). 3.11 not inst
 - **After:** `.venv\Scripts\python.exe -B -m unittest discover -s tests` → `Ran 46 tests ... OK`; `node --test "tests/js/*.test.js"` (Node v24.13.1) → `tests 8, pass 8, fail 0`; `node --check web/app.js web/spans.js` → exit 0.
 - **Browser check (fictional text, http://127.0.0.1:8765, server stopped afterwards):** default prompt → 3 highlights (PERSON, EMAIL, POSTAL_CODE), sources shown as heuristic scores; sanitize → Copy enabled; unticking EMAIL → Copy disabled and output replaced by "Selection changed..."; prompt containing `<img onerror=...><b>...</b>` → rendered as literal text, 0 injected elements, handler not executed; localStorage/sessionStorage/cookies empty.
 - **Limitations:** no automated DOM/E2E test (manual check only); keyboard-only and mobile-width checks not yet done; no range editor for adjusting an existing span (Remove + Add instead).
+
+---
+
+## 2026-11-09 — M5: local server hardening (W08 partial)
+- **Status:** **Implemented + Executed** (automated negative tests + browser re-check). Not an independent security review.
+- **Files:** `pii/server.py` (rewritten request boundary; same endpoints and response shapes), `tests/test_server.py` (+ host/origin, validation and header test classes).
+- **Changes:**
+  - Host allow-list `127.0.0.1:<port>`, `localhost:<port>` on every route → 403 otherwise (DNS-rebinding defence).
+  - POST: cross-origin `Origin` (incl. `null`, other port, https) → 403; `Sec-Fetch-Site` other than `same-origin`/`none` → 403; non-JSON content types (`text/plain`, form types) → 415. No CORS headers are ever sent; OPTIONS/PUT/DELETE → 501 from the stdlib.
+  - Body: chunked or missing length → 411; non-numeric/negative `Content-Length` → 400; 0 or > 60,000 bytes → 413; short body → 400; 5 s socket timeout drops stalled clients; deeply nested JSON (RecursionError) → 422; body must be an object with string `text`.
+  - Reviewed entities strictly typed: exactly `start,end,label,score,source`; int offsets (no bool/float/str); finite numeric score; known label; source in `rules|cue|manual`; list capped at 1,000.
+  - Any unexpected exception → generic `500 {"error":"internal error"}`; errors close the connection and never echo input.
+  - Headers on all app responses: `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, CSP adds `form-action 'none'; frame-ancestors 'none'` (plus existing no-store, nosniff).
+- **Test-first evidence:** before → `.venv\Scripts\python.exe -B -m unittest tests.test_server` → `Ran 21 tests ... FAILED (failures=31, errors=2)`; the truncated-body case hung until the client's 15 s timeout.
+- **After:** `.venv\Scripts\python.exe -B -m unittest discover -s tests` → `Ran 64 tests in 7.878s OK`; `node --test "tests/js/*.test.js"` → `tests 8, pass 8, fail 0`.
+- **Browser re-check (fictional default prompt):** detect → sanitize → Copy enabled under the hardened server; CSP header served as above. Server stopped; port 8765 not listening.
+- **Residual risks:** stdlib `http.server` is not a production server; local malware or browser extensions are out of scope; 501 responses from the stdlib use its default HTML error page (no user data); `Origin`-less non-browser clients on the same machine are allowed by design (needed for local tools/tests).

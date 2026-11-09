@@ -4,13 +4,15 @@
 
 This bundle includes the original small rules-only Python HTTP POC (with public demo
 text and tests cleaned of hard-coded plausible phone numbers and Kannada-specific
-content), a 12-test local suite, an AGENTS.md handoff, initial decisions and status.
+content), a local unittest + Node test suite (see docs/STATUS.md for current counts), an AGENTS.md handoff, initial decisions and status.
 
 ## Run the existing rules-only POC now
 
 ```powershell
-python -m unittest discover -s tests -v
-python -m pii.server
+py -3.12 -m venv .venv                                   # once; project-local, no packages needed yet
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v   # Python tests
+node --test "tests/js/*.test.js"                           # UI helper tests (Node built-in runner)
+.\.venv\Scripts\python.exe -m pii.server                    # then open http://127.0.0.1:8765
 ```
 
 Open `http://127.0.0.1:8765` in Firefox or Chromium. The backend binds to `127.0.0.1`.
