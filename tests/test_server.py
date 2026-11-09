@@ -162,6 +162,17 @@ class TestRequestValidation(ServerTestCase):
         self.assertRejected(resp.status, resp.read().decode(), 411)
         conn.close()
 
+    def test_chunked_rejection_is_answered_not_reset(self):
+        # Regression: the server replied 411 without reading the chunked body, so Windows
+        # sometimes reset the connection (~9% of 300 attempts) instead of delivering the 411.
+        for _ in range(150):
+            conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+            body = iter([json.dumps({'text': SECRET}).encode()] * 3)
+            conn.request('POST', '/analyze', body=body, headers={'Content-Type': 'application/json'},
+                         encode_chunked=True)
+            self.assertEqual(conn.getresponse().status, 411)
+            conn.close()
+
     def test_truncated_body_does_not_hang_server(self):
         with socket.create_connection(('127.0.0.1', self.port), timeout=15) as sock:
             sock.sendall(('POST /analyze HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nContent-Type: application/json\r\n'

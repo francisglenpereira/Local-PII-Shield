@@ -129,12 +129,31 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != 'POST' or getattr(self, '_body_consumed', False):
             return
         self._body_consumed = True
+        if (self.headers.get('Transfer-Encoding') or '').strip().lower() == 'chunked':
+            self._drain_chunked()
+            return
         length = (self.headers.get('Content-Length') or '').strip()
         if length.isdigit() and 0 < int(length) <= MAX_BODY_BYTES and not self.headers.get('Transfer-Encoding'):
             try:
                 self.rfile.read(int(length))
             except OSError:
                 pass
+
+    def _drain_chunked(self):
+        """Discard a chunked body (bounded by MAX_BODY_BYTES and the socket timeout)."""
+        total = 0
+        try:
+            while True:
+                size = int(self.rfile.readline(64).split(b';')[0].strip() or b'0', 16)
+                if size == 0:
+                    self.rfile.readline(1024)  # final CRLF (no trailers expected)
+                    return
+                total += size
+                if total > MAX_BODY_BYTES:
+                    return
+                self.rfile.read(size + 2)
+        except (OSError, ValueError):
+            return
 
     def _guarded(self, handler):
         try:
